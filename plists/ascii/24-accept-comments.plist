@@ -1,0 +1,7 @@
+// line comment
+/* block
+   comment */
+{
+	a = b; /* inline */
+	c = d; // to end of line
+}
