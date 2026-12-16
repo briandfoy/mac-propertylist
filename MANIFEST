@@ -156,6 +156,7 @@ t/string.t
 t/test_manifest
 t/time.t
 t/write.t
+t/write_apple_xml.t
 t/write_binary.t
 xt/changes.t
 xt/citation.t

@@ -9,6 +9,7 @@ no warnings;
 use vars qw($ERROR);
 use Carp qw(croak carp);
 use Data::Dumper;
+use Encode ();
 use HTML::Entities;
 use XML::Entities;
 
@@ -206,6 +207,10 @@ will be imported unless you ask for it.
 Parse the XML plist in TEXT and return the C<Mac::PropertyList>
 object.
 
+An XML plist is decoded from UTF-8 first, so its strings are Perl
+character strings. TEXT that already has characters past U+00FF, or
+that isn't valid UTF-8, is used as it is.
+
 =cut
 
 # This will change to parse_plist_ref when we create the dispatcher
@@ -215,6 +220,7 @@ sub parse_plist {
 
 	my $plist = do {
 		if( $text =~ /\A<\?xml/ ) { # XML plists
+			$text = _decode_utf8( $text );
 			$text =~ s/<!--(?:[\d\D]*?)-->//g;
 			# we can handle either 0.9 or 1.0
 			$text =~ s|^<\?xml.*?>\s*<!DOC.*>\s*<plist.*?>\s*||;
@@ -232,6 +238,17 @@ sub parse_plist {
 			croak( "This doesn't look like a valid plist format!" );
 			}
 		};
+	}
+
+# The XML reader works on characters. Decode the text as UTF-8 unless
+# it already has characters past U+00FF or isn't valid UTF-8.
+sub _decode_utf8 {
+	my $text = shift;
+	return $text if $text =~ /[^\x00-\xFF]/;
+	my $decoded = eval {
+		Encode::decode( 'UTF-8', $text, Encode::FB_CROAK | Encode::LEAVE_SRC )
+		};
+	defined $decoded ? $decoded : $text;
 	}
 
 =item parse_plist_fh( FILEHANDLE )
@@ -323,7 +340,7 @@ sub create_from_hash {
 
 	$string .= Mac::PropertyList::dict->write_close . "\n" . XML_foot();
 
-	return $string;
+	return Encode::encode( 'UTF-8', $string );
 	}
 
 =item create_from_array( ARRAY_REF )
@@ -358,7 +375,7 @@ sub create_from_array {
 
 	$string .= Mac::PropertyList::array->write_close . "\n" . XML_foot();
 
-	return $string;
+	return Encode::encode( 'UTF-8', $string );
 	}
 
 =item create_from_string( STRING )
@@ -375,10 +392,11 @@ sub create_from_string {
 		return;
 		}
 
-	return
+	return Encode::encode( 'UTF-8',
 		XML_head() .
 		Mac::PropertyList::string->new( $string )->write .
-		"\n" . XML_foot();
+		"\n" . XML_foot()
+		);
 	}
 
 =item create_from
@@ -577,7 +595,11 @@ XML
 
 =item plist_as_string
 
-Return the plist data structure as XML in the Mac Property List format.
+Return the plist data structure as XML in the Mac Property List format,
+encoded as UTF-8. Like Apple's B<plutil>, it escapes only C<< < >>,
+C<< > >>, and C<&>, writes empty arrays and dictionaries as
+C<< <array/> >> and C<< <dict/> >>, and wraps base64 data the same
+way. The C<create_from_*> functions also return UTF-8.
 
 =cut
 
@@ -590,7 +612,7 @@ sub plist_as_string {
 
 	$string .= XML_foot();
 
-	return $string;
+	return Encode::encode( 'UTF-8', $string );
 	}
 
 =item plist_as_perl
@@ -755,19 +777,20 @@ sub as_basic_data {
 	}
 
 sub write {
-	my $self  = CORE::shift;
+	my( $self, $depth ) = @_;
+	$depth //= 0;
+
+	return $self->write_empty unless @$self;
+
+	my $indent = "\t" x ( $depth + 1 );
 
 	my $string = $self->write_open . "\n";
 
 	foreach my $element ( @$self ) {
-		my $bit = $element->write;
-
-		$bit =~ s/^/\t/gm;
-
-		$string .= $bit . "\n";
+		$string .= $indent . $element->write( $depth + 1 ) . "\n";
 		}
 
-	$string .= $self->write_close;
+	$string .= ( "\t" x $depth ) . $self->write_close;
 
 	return $string;
 	}
@@ -827,26 +850,27 @@ sub as_basic_data {
 	}
 
 sub write_key   {
-	'<key>' . HTML::Entities::encode_entities($_[1]) . '</key>'
+	'<key>' . Mac::PropertyList::Scalar::_escape($_[1]) . '</key>'
 	}
 
 sub write {
-	my $self  = shift;
+	my( $self, $depth ) = @_;
+	$depth //= 0;
+
+	return $self->write_empty unless $self->count;
+
+	my $indent = "\t" x ( $depth + 1 );
 
 	my $string = $self->write_open . "\n";
 
 	foreach my $key ( sort { $a cmp $b } $self->keys ) {
 		my $element = $self->{$key};
 
-		my $bit  = __PACKAGE__->write_key( $key ) . "\n";
-		   $bit .= $element->write . "\n";
-
-		$bit =~ s/^/\t/gm;
-
-		$string .= $bit;
+		$string .= $indent . __PACKAGE__->write_key( $key ) . "\n";
+		$string .= $indent . $element->write( $depth + 1 ) . "\n";
 		}
 
-	$string .= $self->write_close;
+	$string .= ( "\t" x $depth ) . $self->write_close;
 
 	return $string;
 	}
@@ -872,7 +896,10 @@ sub new { my $copy = $_[1]; $_[0]->SUPER::new( \$copy ) }
 
 sub as_basic_data { $_[0]->value }
 
-sub write { $_[0]->write_open . HTML::Entities::encode_entities($_[0]->value) . $_[0]->write_close }
+sub write { $_[0]->write_open . _escape($_[0]->value) . $_[0]->write_close }
+
+# Like plutil, escape only the characters that XML requires.
+sub _escape { HTML::Entities::encode_entities( $_[0], '<>&' ) }
 
 sub as_perl { $_[0]->value }
 
@@ -947,13 +974,13 @@ sub integer {
 
 # This is how plutil represents a UID in XML.
 sub write {
-	my $self = shift;
+	my( $self, $depth ) = @_;
 	my $dict = Mac::PropertyList::dict->new( {
 			'CF$UID' => Mac::PropertyList::integer->new(
 				$self->integer ),
 			}
 		);
-	return $dict->write();
+	return $dict->write( $depth );
 	}
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
@@ -970,17 +997,23 @@ use base qw(Mac::PropertyList::Scalar);
 package Mac::PropertyList::data;
 use base qw(Mac::PropertyList::Scalar);
 
+# Like plutil: the base64 lines are 76 characters less 8 for each
+# level of indentation, and their indentation stops at 8 tabs.
 sub write {
-	my $self  = shift;
-
-	my $type  = $self->type;
-	my $value = $self->value;
+	my( $self, $depth ) = @_;
+	$depth //= 0;
 
 	require MIME::Base64;
 
-	my $string = MIME::Base64::encode_base64($value);
+	my $data_depth = $depth > 8 ? 8 : $depth;
+	my $length     = 76 - 8 * $data_depth;
+	my $base64     = MIME::Base64::encode_base64( $self->value, '' );
 
-	$self->write_open . $string . $self->write_close;
+	my $string = $self->write_open . "\n";
+	$string .= ( "\t" x $data_depth ) . "$_\n" for $base64 =~ /(.{1,$length})/g;
+	$string .= ( "\t" x $depth ) . $self->write_close;
+
+	return $string;
 	}
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
