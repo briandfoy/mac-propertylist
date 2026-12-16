@@ -55,14 +55,6 @@ my %deliberately_rejected = map { $_ => 1 } qw(
 	41-accept-quirk-strings-file-trailing-brace.plist
 	);
 
-# The XML reader trims whitespace, including U+00A0, from both ends of
-# a <string>, so comparing with what it reads from Apple's XML fails.
-my %xml_reader_trims = map { $_ => 'XML reader trims whitespace in <string>' } qw(
-	14-accept-escape-letters.plist
-	17-accept-escape-octal.plist
-	19-accept-escape-octal-nextstep.plist
-	);
-
 my @accept = grep { /-accept-/ && ! $deliberately_rejected{$_} } @plists;
 my @reject = ( ( grep { /-reject-/ } @plists ), sort keys %deliberately_rejected );
 
@@ -78,11 +70,8 @@ subtest 'accepted' => sub {
 			my $plist = eval { $class->new( $file )->plist };
 			ok( defined $plist, 'ReadASCII read it' ) or return diag( $@ );
 
-			TODO: {
-				local $TODO = $xml_reader_trims{$name};
-				is_deeply( typed( $plist ), typed( parse_plist_file( $xml_file ) ),
-					'same structure as Apple’s XML' );
-				}
+			is_deeply( typed( $plist ), typed( parse_plist_file( $xml_file ) ),
+				'same structure as Apple’s XML' );
 
 			my $apple = do {
 				open my $fh, '<:raw', $xml_file or BAIL_OUT( "Could not read $xml_file: $!" );

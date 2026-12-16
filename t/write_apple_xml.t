@@ -42,14 +42,6 @@ my $class = 'Mac::PropertyList';
 use_ok( $class, qw(parse_plist plist_as_string) )
 	or BAIL_OUT( "$class did not compile\n" );
 
-# The XML reader trims whitespace, including U+00A0, from both ends of
-# a <string>, so a string that is only whitespace comes back empty.
-my %todo = map { $_ => 'XML reader trims whitespace in <string>' } qw(
-	14-accept-escape-letters.xml
-	17-accept-escape-octal.xml
-	19-accept-escape-octal-nextstep.xml
-	);
-
 my $dir = catfile( qw(plists ascii) );
 opendir my $dh, $dir or BAIL_OUT( "Could not open $dir: $!" );
 my @files = sort grep { /\.xml\z/ } readdir $dh;
@@ -64,12 +56,9 @@ foreach my $name ( @files ) {
 		local $/; <$fh>;
 		};
 
-	TODO: {
-		local $TODO = $todo{$name};
-		my $ours = eval { plist_as_string( parse_plist( $apple ) ) };
-		is( $ours, $apple, "$name round-trips byte for byte" )
-			or diag( $@ );
-		}
+	my $ours = eval { plist_as_string( parse_plist( $apple ) ) };
+	is( $ours, $apple, "$name round-trips byte for byte" )
+		or diag( $@ );
 	}
 
 done_testing();

@@ -480,7 +480,11 @@ sub read_next {
 	while( not defined $value ) {
 		croak "Couldn't read anything!" if $source->eof;
 		$_ .= $source->get_line;
-		if( s[^\s* < (string|date|real|integer|data) > \s*(.*?)\s* </\1> ][]sx ) {
+		# Whitespace in a <string> is part of its value, so keep it.
+		if( s[^\s* <string> (.*?) </string> ][]sx ) {
+			$value = $Readers{'string'}->( $1 );
+			}
+		elsif( s[^\s* < (date|real|integer|data) > \s*(.*?)\s* </\1> ][]sx ) {
 			$value = $Readers{$1}->( $2 );
 			}
 		elsif( s[^\s* < string / > ][]x ){
