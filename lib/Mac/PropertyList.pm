@@ -80,7 +80,8 @@ Mac::PropertyList - work with Mac plists at a low level
 =head1 DESCRIPTION
 
 This module is a low-level interface to the Mac OS X Property List
-(plist) format in either XML or binary. You probably shouldn't use
+(plist) format in XML or binary, and it can also read the old-style
+ASCII format (see L<Mac::PropertyList::ReadASCII>). You probably shouldn't use
 this in applications–build interfaces on top of this so you don't have
 to put all the heinous multi-level object stuff where people have to
 look at it.
@@ -92,8 +93,8 @@ change the structure inbetween that's your business. :)
 You don't need to be on Mac OS X to use this. It simply parses and
 manipulates a text format that Mac OS X uses.
 
-If you need to work with the old ASCII or newer JSON formet, you can
-use the B<plutil> tool that comes with MacOS X:
+If you need to work with the newer JSON format, you can use the
+B<plutil> tool that comes with MacOS X:
 
 	% plutil -convert xml1 -o ExampleBinary.xml.plist ExampleBinary.plist
 
@@ -234,10 +235,29 @@ sub parse_plist {
 			my $parser = Mac::PropertyList::ReadBinary->new( \$text );
 			$parser->plist;
 			}
+		elsif( _looks_like_ascii( $text ) ) { # old-style ASCII plist
+			require Mac::PropertyList::ReadASCII;
+			my $parser = Mac::PropertyList::ReadASCII->new( \$text );
+			$parser->plist;
+			}
 		else {
 			croak( "This doesn't look like a valid plist format!" );
 			}
 		};
+	}
+
+# An old-style ASCII plist has a UTF-16 byte-order mark, or starts with
+# a dictionary, array, quoted string, or data after an optional UTF-8
+# byte-order mark, whitespace, and comments. Bare words and .strings
+# files are left to Mac::PropertyList::ReadASCII itself.
+sub _looks_like_ascii {
+	my $text = shift;
+	return 1 if $text =~ /\A(?:\xFE\xFF|\xFF\xFE)/;
+	return $text =~ m%
+		\A (?:\xEF\xBB\xBF)?
+		(?: \s+ | //[^\n]* | /\*.*?\*/ )*
+		(?: [{("'] | <[\s0-9A-Fa-f]*> )
+		%xs;
 	}
 
 # The XML reader works on characters. Decode the text as UTF-8 unless

@@ -8,6 +8,7 @@ examples/plist-visitor.pl
 examples/README
 INSTALL.SKIP
 lib/Mac/PropertyList.pm
+lib/Mac/PropertyList/ReadASCII.pm
 lib/Mac/PropertyList/ReadBinary.pm
 lib/Mac/PropertyList/WriteBinary.pm
 LICENSE
@@ -148,6 +149,7 @@ t/parse.t
 t/parse_plist_fh.t
 t/pod.t
 t/pod_coverage.t
+t/read_ascii.t
 t/read_binary.t
 t/round_trip.t
 t/round_trip_binary.t

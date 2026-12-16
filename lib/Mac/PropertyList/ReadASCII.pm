@@ -1,0 +1,360 @@
+use v5.10;
+
+package Mac::PropertyList::ReadASCII;
+use strict;
+use warnings;
+no warnings qw(utf8); # surrogates from \U escapes, joined later
+
+use Carp;
+use Encode qw(decode);
+use Mac::PropertyList;
+
+our $VERSION = '1.608';
+
+=encoding utf8
+
+=head1 NAME
+
+Mac::PropertyList::ReadASCII - read old-style ASCII property lists
+
+=head1 SYNOPSIS
+
+	# use directly
+	use Mac::PropertyList::ReadASCII;
+
+	my $parser = Mac::PropertyList::ReadASCII->new( $file );
+
+	my $plist = $parser->plist;
+
+	# use indirectly, automatically selects right reader
+	use Mac::PropertyList;
+
+	my $plist = parse_plist_file( $file );
+
+=head1 DESCRIPTION
+
+This module reads the old-style ASCII property list format from
+NeXTSTEP and OpenStep, which macOS can still read but not write:
+
+	{
+		Name    = "Mac::PropertyList";
+		Formats = ( XML, binary, ASCII );
+		Magic   = <62706c69 7374>;
+	}
+
+The format has only strings, data, arrays, and dictionaries. Every
+scalar becomes a C<Mac::PropertyList::string>, even one that looks
+like a number. Data in angle brackets becomes a
+C<Mac::PropertyList::data>.
+
+This reader follows what Apple's CoreFoundation parser accepts:
+
+=over 4
+
+=item * strings in double or single quotes, which may span lines
+
+=item * the escapes C<\a>, C<\b>, C<\f>, C<\n>, C<\r>, C<\t>, and
+C<\v>; up to three octal digits, such as C<\101>, read through the
+NeXTSTEP character set; and C<\U> with up to four hex digits, such as
+C<\U00e9>, where a surrogate pair becomes one character. A backslash
+before any other character gives that character.
+
+=item * unquoted strings of C<A-Z a-z 0-9 _ $ / : . ->
+
+=item * hex data in angle brackets, with whitespace between byte pairs
+
+=item * arrays in parentheses, with an optional trailing comma
+
+=item * dictionaries in braces, with a C<;> after each pair, where
+C<key;> means C<key = key;>
+
+=item * C<//> and C</* */> comments
+
+=item * a single string or data value at the top level, and C<.strings>
+files, which are dictionary pairs without the braces
+
+=item * UTF-8, or UTF-16 with a byte-order mark
+
+=back
+
+Unlike Apple's parser, it rejects an unterminated quoted string just
+before a closing C<}>, and junk after the pairs of a C<.strings> file.
+It does not read the GNUstep extensions such as C<< <*I42> >>.
+
+C<parse_plist> in L<Mac::PropertyList> only sends text here if it
+starts with a dictionary, array, quoted string, or data. Use this
+module directly to read a C<.strings> file or a bare unquoted string.
+
+=head2 Methods
+
+=over 4
+
+=item new( FILENAME | SCALAR_REF | FILEHANDLE )
+
+Reads the data source and parses it, and croaks if it is not a valid
+old-style plist.
+
+=cut
+
+sub new {
+	my( $class, $source ) = @_;
+
+	my $text = do {
+		if( ref $source eq ref \ '' ) { $$source }
+		elsif( ref $source ) { local $/; <$source> }
+		else {
+			open my $fh, '<:raw', $source
+				or croak "Could not open [$source]: $!";
+			local $/; <$fh>;
+			}
+		};
+
+	my $self = bless { text => _decode_text( $text ) }, $class;
+	$self->{plist} = $self->_parse;
+	$self;
+	}
+
+=item plist
+
+Returns the C<Mac::PropertyList> data structure.
+
+=back
+
+=cut
+
+sub plist { $_[0]->{plist} }
+
+my %Escapes = (
+	a => "\x07", b => "\x08", f => "\x0C", n => "\n",
+	r => "\r",   t => "\t",   v => "\x0B",
+	);
+
+my $Space        = qr/[\x09-\x0D\x20\x{2028}\x{2029}]/;
+my $DataSpace    = qr/[\x09\x0A\x0D\x20\x{2028}\x{2029}]/;
+my $UnquotedChar = qr/[A-Za-z0-9_\$\/:.-]/;
+
+sub _decode_text {
+	my $text = shift;
+
+	croak "The ASCII plist is empty" unless defined $text && length $text;
+
+	return decode( 'UTF-16BE', substr $text, 2 ) if $text =~ /\A\xFE\xFF/;
+	return decode( 'UTF-16LE', substr $text, 2 ) if $text =~ /\A\xFF\xFE/;
+	return $text if $text =~ /[^\x00-\xFF]/;
+
+	$text =~ s/\A\xEF\xBB\xBF//;
+	my $decoded = eval {
+		decode( 'UTF-8', $text, Encode::FB_CROAK | Encode::LEAVE_SRC )
+		};
+	croak "The ASCII plist is not UTF-8 and has no byte-order mark"
+		unless defined $decoded;
+	$decoded;
+	}
+
+sub _parse {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	pos( $$t ) = 0;
+	$self->_skip_space;
+	return Mac::PropertyList::dict->new if pos( $$t ) == length $$t;
+
+	my $value = $self->_read_value;
+	$self->_skip_space;
+	return $value if pos( $$t ) == length $$t;
+
+	$self->_error( "Unexpected text after the end of the plist" )
+		unless $value->type eq 'string';
+
+	# A string followed by more text is a .strings file: dictionary
+	# pairs without the braces.
+	pos( $$t ) = 0;
+	my $dict = $self->_read_dict_content;
+	$self->_error( "Expected a dictionary key" )
+		unless pos( $$t ) == length $$t;
+	return $dict;
+	}
+
+sub _skip_space {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	while( 1 ) {
+		next if $$t =~ m{ \G $Space+ }gcx;
+		next if $$t =~ m{ \G // [^\n\r\x{2028}\x{2029}]* }gcx;
+		if( $$t =~ m{ \G /\* }gcx ) {
+			$$t =~ m{ \G .*? \*/ }gcxs or pos( $$t ) = length $$t;
+			next;
+			}
+		last;
+		}
+	}
+
+sub _read_value {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	$self->_skip_space;
+
+	if(    $$t =~ m/\G\{/gc ) { return $self->_read_dict }
+	elsif( $$t =~ m/\G\(/gc ) { return $self->_read_array }
+	elsif( $$t =~ m/\G</gc  ) { return $self->_read_data }
+	elsif( defined( my $string = $self->_read_string ) ) {
+		return Mac::PropertyList::string->new( $string );
+		}
+
+	$self->_error( pos( $$t ) == length $$t
+		? "Unexpected end of the plist"
+		: "Expected a string, data, array, or dictionary" );
+	}
+
+sub _read_string {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	return $1 if $$t =~ m/\G($UnquotedChar+)/gc;
+	return unless $$t =~ m/\G(["'])/gc;
+
+	my $quote = $1;
+	my $start = pos( $$t ) - 1;
+	my $string = '';
+	while( 1 ) {
+		if(    $$t =~ m/\G$quote/gc )         { last }
+		elsif( $$t =~ m/\G([^\\$quote]+)/gc ) { $string .= $1 }
+		elsif( $$t =~ m/\G\\/gc )             { $string .= $self->_read_escape }
+		else {
+			pos( $$t ) = $start;
+			$self->_error( "Unterminated quoted string" );
+			}
+		}
+
+	# \U escapes give UTF-16 code units, so join surrogate pairs.
+	$string =~ s/([\x{D800}-\x{DBFF}])([\x{DC00}-\x{DFFF}])/
+		chr( 0x10000 + ( ord( $1 ) - 0xD800 ) * 0x400 + ord( $2 ) - 0xDC00 )/ge;
+
+	return $string;
+	}
+
+sub _read_escape {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	if( $$t =~ m/\G([0-7]{1,3})/gc ) {
+		return decode( 'nextstep', chr( oct( $1 ) % 256 ) );
+		}
+	elsif( $$t =~ m/\GU([0-9A-Fa-f]{0,4})/gc ) {
+		return chr hex( length $1 ? $1 : 0 );
+		}
+	elsif( $$t =~ m/\G(.)/gcs ) {
+		return exists $Escapes{$1} ? $Escapes{$1} : $1;
+		}
+
+	$self->_error( "Unterminated backslash sequence" );
+	}
+
+sub _read_data {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	my $hex = '';
+	while( 1 ) {
+		$$t =~ m/\G$DataSpace+/gc;
+		if(    $$t =~ m/\G>/gc )                  { last }
+		elsif( $$t =~ m/\G([0-9A-Fa-f]{2})/gc )   { $hex .= $1 }
+		elsif( $$t =~ m/\G[0-9A-Fa-f]/gc )        { $self->_error( "Data has an odd number of hex digits" ) }
+		elsif( pos( $$t ) == length $$t )         { $self->_error( "Data has no closing >" ) }
+		else                                      { $self->_error( "Data has a character that is not a hex digit" ) }
+		}
+
+	return Mac::PropertyList::data->new( pack 'H*', $hex );
+	}
+
+sub _read_array {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	my @array;
+	while( 1 ) {
+		$self->_skip_space;
+		last if $$t =~ m/\G\)/gc;
+		push @array, $self->_read_value;
+		$self->_skip_space;
+		next if $$t =~ m/\G,/gc;
+		last if $$t =~ m/\G\)/gc;
+		$self->_error( "Expected , or ) in an array" );
+		}
+
+	return Mac::PropertyList::array->new( \@array );
+	}
+
+sub _read_dict {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	my $dict = $self->_read_dict_content;
+	$$t =~ m/\G\}/gc or $self->_error( "Expected a dictionary key or }" );
+	return $dict;
+	}
+
+# Read key = value; pairs until something that cannot start a key.
+sub _read_dict_content {
+	my $self = shift;
+	my $t    = \ $self->{text};
+
+	my %hash;
+	while( 1 ) {
+		$self->_skip_space;
+		my $key = $self->_read_string;
+		last unless defined $key;
+
+		$self->_skip_space;
+		if( $$t =~ m/\G;/gc ) {
+			$hash{$key} = Mac::PropertyList::string->new( $key );
+			next;
+			}
+		$$t =~ m/\G=/gc or $self->_error( "Expected = or ; after a dictionary key" );
+
+		my $value = $self->_read_value;
+		$self->_skip_space;
+		$$t =~ m/\G;/gc or $self->_error( "Expected ; after a dictionary value" );
+		$hash{$key} = $value;
+		}
+
+	return Mac::PropertyList::dict->new( \%hash );
+	}
+
+sub _error {
+	my( $self, $message ) = @_;
+	my $pos  = pos( $self->{text} ) // 0;
+	my $line = 1 + ( () = substr( $self->{text}, 0, $pos ) =~ /\n/g );
+	croak "$message at line $line of the ASCII plist";
+	}
+
+=head1 SEE ALSO
+
+L<Mac::PropertyList>
+
+Apple's description of the format, in "Old-Style ASCII Property Lists":
+
+	https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/PropertyLists/OldStylePlists/OldStylePLists.html
+
+=head1 SOURCE AVAILABILITY
+
+This project is in Github:
+
+	https://github.com/briandfoy/mac-propertylist.git
+
+=head1 AUTHOR
+
+brian d foy, C<< <briandfoy@pobox.com> >>
+
+=head1 COPYRIGHT AND LICENSE
+
+Copyright © 2026, brian d foy <briandfoy@pobox.com>. All rights reserved.
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the Artistic License 2.0.
+
+=cut
+
+1;

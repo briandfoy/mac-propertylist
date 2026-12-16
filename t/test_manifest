@@ -18,6 +18,7 @@ parse-timings.t
 false_key.t
 basic_types.t
 read_binary.t
+read_ascii.t
 write_binary.t
 write_apple_xml.t
 round_trip.t
