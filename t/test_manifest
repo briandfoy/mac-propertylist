@@ -21,6 +21,7 @@ read_binary.t
 read_ascii.t
 write_binary.t
 write_apple_xml.t
+write_ascii.t
 round_trip.t
 round_trip_binary.t
 as_perl.t

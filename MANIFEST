@@ -10,6 +10,7 @@ INSTALL.SKIP
 lib/Mac/PropertyList.pm
 lib/Mac/PropertyList/ReadASCII.pm
 lib/Mac/PropertyList/ReadBinary.pm
+lib/Mac/PropertyList/WriteASCII.pm
 lib/Mac/PropertyList/WriteBinary.pm
 LICENSE
 Makefile.PL
@@ -159,6 +160,7 @@ t/test_manifest
 t/time.t
 t/write.t
 t/write_apple_xml.t
+t/write_ascii.t
 t/write_binary.t
 xt/changes.t
 xt/citation.t
