@@ -24,7 +24,7 @@ brian d foy, E<lt>briandfoy@pobox.comE<gt>
 
 =head1 COPYRIGHT
 
-Copyright © 2002-2024, brian d foy <briandfoy@pobox.com>. All rights reserved.
+Copyright © 2002-2027, brian d foy <briandfoy@pobox.com>. All rights reserved.
 =cut
 
 use Cwd;
