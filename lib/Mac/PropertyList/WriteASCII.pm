@@ -31,7 +31,9 @@ L<Mac::PropertyList::ReadASCII> reads.
 It takes a single argument, the top-level object to write, and returns
 a string of 7-bit ASCII characters ending in a newline. Characters
 outside of printable ASCII are written as C<\U> escapes, so the
-string needs no encoding.
+string needs no encoding. It doesn't write octal escapes, because those
+use the NeXTSTEP character set. See
+L<Mac::PropertyList::ReadASCII/Character sets>.
 
 The format has only strings, data, arrays, and dictionaries. It doesn't
 matter which format the property list came from, as long as it has only

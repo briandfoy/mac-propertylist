@@ -36,6 +36,8 @@ Revision history for Perl module Mac::PropertyList
 	string that is the name of a class
 	* ReadBinary no longer returns the wrong data for a plist with more than
 	65,535 objects
+	* ReadBinary refuses a length that is larger than the file. Before, that
+	could end the program with "Out of memory".
 	* A binary plist that contains itself no longer recurses forever
 	* A truncated XML plist no longer puts parse_plist in an infinite loop
 	* The XML writer no longer writes <ustring>, which isn't a plist element

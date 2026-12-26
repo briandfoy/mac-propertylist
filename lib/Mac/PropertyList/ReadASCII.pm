@@ -91,6 +91,43 @@ C<parse_plist> in L<Mac::PropertyList> only sends text here if it
 starts with a dictionary, array, quoted string, or data. Use this
 module directly to read a C<.strings> file or a bare unquoted string.
 
+=head2 Character sets
+
+Despite its name, the format isn't limited to ASCII. There are three ways
+to write other characters, and all of them need a quoted string:
+
+	direct  = "café";       // the character itself, in UTF-8 or UTF-16
+	unicode = "caf\U00e9";  // its Unicode number, in hex
+	octal   = "caf\335";    // its NeXTSTEP number, in octal
+
+An unquoted string can't have them, so C<< direct = café; >> is an error.
+
+Octal escapes use the NeXTSTEP character set, which B<plutil> uses too. It
+is the same as ASCII up to C<\177>. Above that, most of its numbers are
+different from the ones in Latin-1, so an escape meant as Latin-1 gives the
+wrong character:
+
+	Character  NeXTSTEP  Latin-1
+	é          \335      \351
+	Ø          \351      \330
+	Î          \216      \316
+
+The L<Encode> module has the whole set, as C<nextstep>.
+
+A quoted string can have a null character (U+0000), as itself, as
+C<\U0000>, or as C<\0>. It stays in the string, and it doesn't end it. This
+isn't the C<null> value from JSON, which this format doesn't have. All of
+the writers keep the character, but XML doesn't allow it, so the XML isn't
+valid even though this module and B<plutil> read it.
+
+The octal escapes C<\376> and C<\377> have no character in the NeXTSTEP set.
+B<plutil> turns them into null characters, but this reader turns them into
+U+FFFD, the Unicode replacement character.
+
+A character is the same in Perl however the file wrote it, so nothing
+remembers which way that was. L<Mac::PropertyList::WriteASCII> writes only
+C<\U> escapes, so C<"\351"> becomes C<"\U00d8">.
+
 =head2 Methods
 
 =over 4

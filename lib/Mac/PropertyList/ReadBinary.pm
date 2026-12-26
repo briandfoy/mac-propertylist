@@ -133,14 +133,21 @@ sub _get_filehandle {
 sub _read_plist_trailer {
 	my $self = shift;
 
-	seek $self->_fh, -32, SEEK_END;
+	seek $self->_fh, 0, SEEK_END;
+	$self->{end} = tell( $self->_fh ) - 32;
+	croak "The binary plist is too short" if $self->{end} < 0;
 
-	my $buffer;
-	read $self->_fh, $buffer, 32;
+	seek $self->_fh, $self->{end}, SEEK_SET;
+	read $self->_fh, ( my $buffer ), 32;
 	my %hash;
 
-	@hash{ qw( offset_size ref_size object_count top_object table_offset ) }
-		= unpack "x6 C C (x4 N)3", $buffer;
+	( @hash{ qw( offset_size ref_size ) }, my @halves ) = unpack "x6 C C N6", $buffer;
+
+	# These have 64 bits
+	foreach my $key ( qw( object_count top_object table_offset ) ) {
+		my( $high, $low ) = splice @halves, 0, 2;
+		$hash{$key} = $high * 2**32 + $low;
+		}
 
 	$self->{trailer} = \%hash;
 	}
@@ -148,14 +155,9 @@ sub _read_plist_trailer {
 sub _get_offset_table {
 	my $self = shift;
 
-    seek $self->_fh, $self->_trailer->{table_offset}, SEEK_SET;
+    $self->_seek( $self->_trailer->{table_offset} );
 
-	my $try_to_read = $self->_object_size;
-
-    my $raw_offset_table;
-    my $read = read $self->_fh, $raw_offset_table, $try_to_read;
-
-	croak "reading offset table failed!" unless $read == $try_to_read;
+    my $raw_offset_table = $self->_read_bytes( $self->_object_size );
 
     my @offsets = unpack ["","C*","n*","(H6)*","N*"]->[$self->_trailer->{offset_size}], $raw_offset_table;
 
@@ -164,6 +166,36 @@ sub _get_offset_table {
     if( $self->_trailer->{offset_size} == 3 ) {
 		@offsets = map { hex } @offsets;
    	 	}
+
+	$self->{end} = $self->_trailer->{table_offset}; # the objects are before it
+	}
+
+# Everything is after the 8-byte header. Check this first, because Perl
+# 5.10 makes the string bigger if you seek past the end of it.
+sub _seek {
+	my( $self, $position ) = @_;
+
+	croak "The binary plist refers to something outside of its data"
+		unless defined $position and $position >= 8 and $position < $self->{end};
+
+	seek $self->_fh, $position, SEEK_SET;
+	}
+
+# Read this many bytes, but not past the end of the part we are in. Perl
+# makes room for all of the bytes before it reads any, so don't even try a
+# length that is too big. It can use up the memory, and that ends the program.
+sub _read_bytes {
+	my( $self, $length ) = @_;
+
+	my $left = $self->{end} - tell $self->_fh;
+	$left = 0 if $left < 0;
+	croak "Expected $length more bytes in the binary plist, but there are $left left"
+		if $length > $left;
+
+	my $read = read $self->_fh, ( my $buffer ), $length;
+	croak "Could not read the binary plist: $!" unless defined $read and $read == $length;
+
+	return $buffer;
 	}
 
 # This mirrors plutil, which refuses a value inside more arrays and
@@ -176,7 +208,9 @@ sub _read_object_at_offset {
 	local $self->{depth} = defined $self->{depth} ? $self->{depth} + 1 : 0;
 	croak "Too many nested arrays or dictionaries (the maximum depth is $MaxDepth)" if $self->{depth} > $MaxDepth;
 
-    seek $self->_fh, ${ $self->_offsets }[$offset], SEEK_SET;
+	# Perl 5.10 uses only 32 bits of an array index, so check it first
+	my $offsets = $self->_offsets;
+	$self->_seek( $offset < @$offsets ? $offsets->[$offset] : undef );
 
     $self->_read_object;
 	}
@@ -190,7 +224,7 @@ sub _read_object_refs {
 	my $size = $self->_object_ref_size
 		or croak "The object references have no size";
 
-	read $self->_fh, ( my $buffer ), $count * $size;
+	my $buffer = $self->_read_bytes( $count * $size );
 
 	my $format = { 1 => 'C*', 2 => 'n*', 4 => 'N*' }->{$size};
 	return unpack $format, $buffer if defined $format;
@@ -226,10 +260,7 @@ my $type_readers = {
 
 		croak "Integer with <$power_of_2> bytes is not supported" if $power_of_2 > 4;
 
-		my $byte_length = 1 << $power_of_2;
-
-		my( $buffer, $value );
-		read $self->_fh, $buffer, $byte_length;
+		my $buffer = $self->_read_bytes( 1 << $power_of_2 );
 
 		my @formats = qw( C n N NN NNNN );
 		my @values = unpack $formats[$power_of_2], $buffer;
@@ -269,10 +300,7 @@ my $type_readers = {
 		croak "Real > 8 bytes" if $length > 3;
 		croak "Bad length [$length]" if $length < 2;
 
-		my $byte_length = 1 << $length;
-
-		my( $buffer, $value );
-		read $self->_fh, $buffer, $byte_length;
+		my $buffer = $self->_read_bytes( 1 << $length );
 
 		my @formats = qw( a a f> d> );
 		my @values = unpack $formats[$length], $buffer;
@@ -283,10 +311,8 @@ my $type_readers = {
 	3 => sub { # date
 		my( $self, $length ) = @_;
 		croak "Date != 8 bytes" if $length != 3;
-		my $byte_length = 1 << $length;
 
-		my( $buffer, $value );
-		read $self->_fh, $buffer, $byte_length;
+		my $buffer = $self->_read_bytes( 1 << $length );
 
 		my @values = unpack 'd>', $buffer;
 
@@ -303,19 +329,13 @@ my $type_readers = {
 	4 => sub { # binary data
 		my( $self, $length ) = @_;
 
-		my( $buffer, $value );
-		read $self->_fh, $buffer, $length;
-
-		return Mac::PropertyList::data->new( $buffer );
+		return Mac::PropertyList::data->new( $self->_read_bytes( $length ) );
 		},
 
 	5 => sub { # utf8 string
 		my( $self, $length ) = @_;
 
-		my( $buffer, $value );
-		read $self->_fh, $buffer, $length;
-
-		$buffer = Encode::decode( 'ascii', $buffer );
+		my $buffer = Encode::decode( 'ascii', $self->_read_bytes( $length ) );
 
 		return Mac::PropertyList::string->new( $buffer );
 		},
@@ -323,10 +343,7 @@ my $type_readers = {
 	6 => sub { # unicode string
 		my( $self, $length ) = @_;
 
-		my( $buffer, $value );
-		read $self->_fh, $buffer, 2 * $length;
-
-		$buffer = Encode::decode( "UTF-16BE", $buffer );
+		my $buffer = Encode::decode( "UTF-16BE", $self->_read_bytes( 2 * $length ) );
 
 		return Mac::PropertyList::ustring->new( $buffer );
 		},
@@ -334,11 +351,7 @@ my $type_readers = {
 	8 => sub { # UIDs
 		my( $self, $length ) = @_;
 
-		my $byte_length = $length + 1;
-
-		read $self->_fh, ( my $buffer ), $byte_length;
-
-		my $value = unpack 'H*', $buffer;
+		my $value = unpack 'H*', $self->_read_bytes( $length + 1 );
 
 		return Mac::PropertyList::uid->new( $value );
 		},
@@ -373,16 +386,17 @@ my $type_readers = {
 
 sub _read_object {
 	my $self = shift;
-    my $buffer;
-
-    croak "read() failed while trying to get type byte! $!"
-    	unless read( $self->_fh, $buffer, 1) == 1;
+    my $buffer = $self->_read_bytes( 1 );
 
     my $length = unpack( "C*", $buffer ) & 0x0F;
     $buffer    = unpack "H*", $buffer;
     my $type   = substr $buffer, 0, 1;
 
-	$length = $self->_read_object->value if $type ne "0" && $length == 15;
+	if( $type ne "0" && $length == 15 ) {
+		$length = $self->_read_object->value;
+		croak "Invalid length [$length] in the binary plist"
+			unless $length =~ /\A[0-9]+\z/;
+		}
 
 	my $sub = $type_readers->{ $type };
 	my $result = eval { $sub->( $self, $length ) };
