@@ -4,6 +4,7 @@ use strict;
 use warnings;
 
 use File::Spec::Functions qw(catfile);
+use File::Temp qw(tempdir);
 use Test::More;
 
 =encoding utf8
@@ -135,6 +136,38 @@ subtest 'deep nesting' => sub {
 
 	ok( ! eval { $class->new( \ ( '(' x $depth ) ); 1 }, 'unclosed arrays die' );
 	is_deeply( \@warnings, [], 'without warnings' );
+	};
+
+subtest 'errors give the line of the caller' => sub {
+	my $bad = "{\n\ta = b;\n\tc = ;\n}\n";
+
+	my $file = catfile( tempdir( CLEANUP => 1 ), 'bad.plist' );
+	open my $out, '>:raw', $file or BAIL_OUT( "Could not open $file: $!" );
+	print {$out} $bad;
+	close $out;
+
+	open my $fh, '<:raw', $file or BAIL_OUT( "Could not open $file: $!" );
+
+	my %calls = (
+		'new'              => sub { $class->new( \ $bad ) },
+		'parse_plist'      => sub { parse_plist( $bad ) },
+		'parse_plist_file' => sub { parse_plist_file( $file ) },
+		'parse_plist_fh'   => sub { Mac::PropertyList::parse_plist_fh( $fh ) },
+		);
+
+	foreach my $name ( sort keys %calls ) {
+		ok( ! eval { $calls{$name}->(); 1 }, "$name dies" );
+		like( $@, qr/ at line 3 of the ASCII plist at \Q$0\E line \d+\.?$/, '... and says where' );
+		}
+	};
+
+subtest 'line endings in errors' => sub {
+	foreach my $row ( [ '\n', "\n" ], [ '\r', "\r" ], [ '\r\n', "\r\n" ] ) {
+		my( $label, $end ) = @$row;
+		( my $text = "{\n\ta = b;\n\tc = ;\n}\n" ) =~ s/\n/$end/g;
+		ok( ! eval { $class->new( \ $text ); 1 }, "$label dies" );
+		like( $@, qr/ at line 3 of the ASCII plist/, '... with the right line' );
+		}
 	};
 
 done_testing();

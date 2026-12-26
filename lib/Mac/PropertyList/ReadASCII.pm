@@ -11,6 +11,9 @@ use Mac::PropertyList;
 
 our $VERSION = '1.608';
 
+# Make errors give the line that called parse_plist.
+our @CARP_NOT = qw(Mac::PropertyList);
+
 =encoding utf8
 
 =head1 NAME
@@ -351,7 +354,7 @@ sub _continue_dict {
 sub _error {
 	my( $self, $message ) = @_;
 	my $pos  = pos( $self->{text} ) // 0;
-	my $line = 1 + ( () = substr( $self->{text}, 0, $pos ) =~ /\n/g );
+	my $line = 1 + ( () = substr( $self->{text}, 0, $pos ) =~ /\r\n?|\n/g );
 	croak "$message at line $line of the ASCII plist";
 	}
 

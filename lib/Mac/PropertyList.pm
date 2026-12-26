@@ -166,7 +166,8 @@ Create a string version of the object, recursively if necessary.
 
 Turn the plist data structure, which is decorated with extra
 information, into a lean Perl data structure without the value type
-information or blessed objects.
+information or blessed objects. Booleans become the strings C<true> and
+C<false>, which are both true in Perl, and a C<null> is C<undef>.
 
 =back
 
@@ -349,7 +350,7 @@ sub _looks_like_ascii {
 	return 1 if $text =~ /\A(?:\xFE\xFF|\xFF\xFE)/;
 	return $text =~ m%
 		\A (?:\xEF\xBB\xBF)?
-		(?: \s+ | //[^\n]* | /\*.*?\*/ )*
+		(?: \s++ | //[^\n]*+ | /\*.*?\*/ )*+
 		(?: [{("'] | <[\s0-9A-Fa-f]*> )
 		%xs;
 	}
@@ -1157,7 +1158,7 @@ sub write {
 sub as_perl {
 	my $self  = CORE::shift;
 
-	my @array = map { $_->as_perl } $self->_elements;
+	my @array = map { defined $_ ? $_->as_perl : undef } $self->_elements;
 
 	return \@array;
 	}
@@ -1238,9 +1239,8 @@ sub as_perl {
 	my $self  = CORE::shift;
 
 	my %dict = map {
-		my $v = $self->value($_);
-		$v = $v->as_perl if eval { $v->can( 'as_perl' ) };
-		$_, $v
+		my $v = $self->{$_};
+		$_ => defined $v ? $v->as_perl : undef
 		} $self->keys;
 
 	return \%dict;
@@ -1393,6 +1393,8 @@ sub new {
 sub either { my $copy = $_[1]; bless \$copy, $_[0]  }
 
 sub write  { $_[0]->write_empty }
+
+sub as_perl { $_[0]->value }
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 package Mac::PropertyList::true;
