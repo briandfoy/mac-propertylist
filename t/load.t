@@ -50,6 +50,8 @@ my @classes = qw(
 	Mac::PropertyList::WriteASCII
 	Mac::PropertyList::WriteBinary
 	Mac::PropertyList::WriteJSON
+	Mac::PropertyList::WriteObjC
+	Mac::PropertyList::WriteSwift
 	);
 
 foreach my $class ( @classes ) {

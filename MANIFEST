@@ -16,6 +16,8 @@ lib/Mac/PropertyList/ReadJSON.pm
 lib/Mac/PropertyList/WriteASCII.pm
 lib/Mac/PropertyList/WriteBinary.pm
 lib/Mac/PropertyList/WriteJSON.pm
+lib/Mac/PropertyList/WriteObjC.pm
+lib/Mac/PropertyList/WriteSwift.pm
 LICENSE
 Makefile.PL
 MANIFEST
@@ -213,5 +215,7 @@ t/write_ascii.t
 t/write_binary.t
 t/write_format.t
 t/write_json.t
+t/write_objc.t
+t/write_swift.t
 xt/changes.t
 xt/citation.t

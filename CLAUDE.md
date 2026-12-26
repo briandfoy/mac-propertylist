@@ -16,7 +16,10 @@ leaves it out.
 * `lib/Mac/PropertyList/WriteBinary.pm` (by Wim Lewis), `WriteASCII.pm`,
   and `WriteJSON.pm` each have an `as_string` function. They add methods
   to the type classes in the main module.
-* `$VERSION` is in all seven modules and should be the same.
+* `lib/Mac/PropertyList/WriteSwift.pm` and `WriteObjC.pm` also have an
+  `as_string` function, but don't add methods. WriteObjC uses the private
+  functions in WriteSwift.
+* `$VERSION` is in all nine modules and should be the same.
 * `plists/` has the test fixtures. In `plists/ascii`, each `.xml` file is
   what Apple's `plutil` made from the `.plist` next to it, and `accept` or
   `reject` in the name is what `plutil` did.
@@ -51,4 +54,7 @@ an old perl.
 * ReadJSON accepts and rejects what `plutil` does. WriteJSON writes what
   `plutil -convert json` does, but with sorted keys.
 * `as_string` in WriteASCII and WriteJSON warns and returns nothing if it
-  can't write something. It never returns part of a plist.
+  can't write something. It never returns part of a plist. So do WriteSwift
+  and WriteObjC.
+* WriteSwift and WriteObjC write what `plutil` does on macOS 15.7.9, bugs
+  included, and warn about the bugs. Their docs list the differences.

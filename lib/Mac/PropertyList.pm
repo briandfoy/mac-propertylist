@@ -1498,7 +1498,8 @@ it under the terms of the Artistic License 2.0.
 
 L<Mac::PropertyList::ReadASCII>, L<Mac::PropertyList::ReadBinary>,
 L<Mac::PropertyList::ReadJSON>, L<Mac::PropertyList::WriteASCII>,
-L<Mac::PropertyList::WriteBinary>, L<Mac::PropertyList::WriteJSON>
+L<Mac::PropertyList::WriteBinary>, L<Mac::PropertyList::WriteJSON>,
+L<Mac::PropertyList::WriteObjC>, L<Mac::PropertyList::WriteSwift>
 
 http://www.apple.com/DTDs/PropertyList-1.0.dtd
 

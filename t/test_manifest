@@ -27,6 +27,8 @@ write_binary.t
 write_apple_xml.t
 write_ascii.t
 write_json.t
+write_objc.t
+write_swift.t
 write_format.t
 round_trip.t
 round_trip_binary.t
