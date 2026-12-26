@@ -1,6 +1,6 @@
 Revision history for Perl module Mac::PropertyList
 
-1.701 Not Released
+2.001 Not Released
 	[These may affect your code]
 	* plist_as_string and the create_from_* functions now return UTF-8
 	bytes. If you print them to a filehandle that also encodes, you'll
@@ -23,6 +23,8 @@ Revision history for Perl module Mac::PropertyList
 	* Read and write old-style ASCII plists with ReadASCII and WriteASCII
 	(GitHub #7)
 	* Read and write JSON plists with ReadJSON and WriteJSON
+	* Write a plist as Swift or Objective-C source code with WriteSwift and
+	WriteObjC
 	* plist_as_string takes an optional format: xml, binary, ascii, or json
 	* The XML reader accepts what plutil accepts, including CDATA, other
 	encodings, and plists without a DOCTYPE. It also turns named HTML
@@ -43,6 +45,11 @@ Revision history for Perl module Mac::PropertyList
 	* A binary plist that contains itself no longer recurses forever
 	* A truncated XML plist no longer puts parse_plist in an infinite loop
 	* The XML writer no longer writes <ustring>, which isn't a plist element
+	* The XML writer no longer adds tabs to the lines of a multi-line string
+	* Loading Mac::PropertyList no longer changes what encode_entities from
+	HTML::Entities does in the rest of the program
+	* The binary round trip test uses plutil only on macOS, because other
+	systems can have a different program with that name
 
 1.608 2026-10-16T13:44:09Z
 	* the Math::BigInt stuff should work now

@@ -9,7 +9,7 @@ use Carp;
 use Encode qw(decode);
 use Mac::PropertyList;
 
-our $VERSION = '1.608';
+our $VERSION = '2.001';
 
 # Make errors give the line that called parse_plist.
 our @CARP_NOT = qw(Mac::PropertyList);

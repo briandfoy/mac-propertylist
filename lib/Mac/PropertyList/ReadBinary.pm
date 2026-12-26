@@ -11,7 +11,7 @@ use Mac::PropertyList;
 use Math::BigInt;
 use POSIX             qw(SEEK_END SEEK_SET);
 
-our $VERSION = '1.608';
+our $VERSION = '2.001';
 
 my $Debug = $ENV{PLIST_DEBUG} || 0;
 

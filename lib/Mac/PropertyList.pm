@@ -29,7 +29,7 @@ our %EXPORT_TAGS = (
 	'all' => \@EXPORT_OK,
 	);
 
-our $VERSION = '1.608';
+our $VERSION = '2.001';
 
 =encoding utf8
 

@@ -77,7 +77,7 @@ L<Mac::PropertyList::WriteBinary>
 
 =cut
 
-our $VERSION   = '1.608';
+our $VERSION   = '2.001';
 our @EXPORT_OK = qw( as_string );
 
 my $Indent = '    ';
