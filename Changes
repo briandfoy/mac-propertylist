@@ -15,7 +15,7 @@ Revision history for Perl module Mac::PropertyList
 	refuse
 	* Every reader refuses plists that are nested more than 512 levels
 	deep, like plutil
-	* WriteBinary dies if an integer doesn't fit in 64 signed bits. It
+	* WriteBinary dies if an integer doesn't fit in 128 signed bits. It
 	used to write a different number.
 	* Require Perl 5.10.1 and Encode 2.40
 
@@ -32,6 +32,8 @@ Revision history for Perl module Mac::PropertyList
 	examples/plist-check-ascii.pl checks ASCII plists
 
 	[Fixes]
+	* WriteBinary uses 128 bits for the integers that don't fit in 64 signed
+	bits, so it can write any integer that ReadBinary reads (GitHub #10)
 	* as_perl no longer dies on a boolean in an array, on a null, or on a
 	string that is the name of a class
 	* ReadBinary no longer returns the wrong data for a plist with more than

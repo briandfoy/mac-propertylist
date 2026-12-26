@@ -228,6 +228,25 @@ for my $index (0 .. $#want) {
 }
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test 128-bit integers. The first three are from real preference files
+# (GitHub #10).
+{
+	foreach my $row (
+		[ '000000000000000000000000000007D0', '2000'                                     ],
+		[ '00000000000000008000000000000000', '9223372036854775808'                      ],
+		[ '00000000000000008000000000000007', '9223372036854775815'                      ],
+		[ '7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', '170141183460469231731687303715884105727'  ],
+		[ '80000000000000000000000000000000', '-170141183460469231731687303715884105728' ],
+		[ 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', '-1'                                       ],
+		) {
+		my( $hex, $expect ) = @$row;
+		my $bplist = 'bplist00' . pack( 'C H32', 0x14, $hex ) . "\x08"
+			. pack( 'x6 CC x4N x4N x4N', 1, 1, 1, 0, 25 );
+		is( $class->new( \ $bplist )->plist->value, $expect, "reads $expect from 128 bits" );
+		}
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # Test UIDs
 {
     note 'Testing UID input';

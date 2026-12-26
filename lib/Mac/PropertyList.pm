@@ -241,7 +241,7 @@ came from. Each format can hold these types:
 	data           yes    yes       yes      no
 	array          yes    yes       yes      yes
 	dict           yes    yes       yes      yes
-	integer        yes    64-bit    no       64-bit
+	integer        yes    128-bit   no       64-bit
 	real           yes    yes       no       finite
 	true, false    yes    yes       no       yes
 	date           yes    yes       no       no
@@ -249,7 +249,7 @@ came from. Each format can hold these types:
 
 So, an ASCII property list always converts to XML or binary, and XML and
 binary convert to each other, as long as any integers going to binary fit
-in 64 signed bits. XML and binary convert to ASCII only if they have
+in 128 signed bits. XML and binary convert to ASCII only if they have
 nothing but strings, data, arrays, and dictionaries.
 
 Any of them converts to JSON if it has no data, dates, or UIDs, and the

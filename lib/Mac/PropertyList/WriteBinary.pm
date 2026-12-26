@@ -72,8 +72,11 @@ that says what it is and where it found it:
 
     WriteBinary: Cannot serialize type 'CODE' at {dogs}[0]{bark} at script.pl line 7.
 
-Integers have to fit in 64 signed bits, from -9223372036854775808 to
-9223372036854775807. Any other integer is an error too.
+Integers have to fit in 128 signed bits, from -2**127 to 2**127 - 1. Any
+other integer is an error too. Apple's tools use only the low 64 bits of
+an integer that doesn't fit in 64 signed bits, and they never make it
+negative. They get the right number up to 18446744073709551615, but a
+different one if it is larger than that or less than -9223372036854775808.
 
 =head1 BUGS
 
@@ -377,6 +380,15 @@ sub _pack_int_64 {
     return pack( 'CNN', tagInteger + 3, $high->numify, $low->numify);
 }
 
+sub _pack_int_128 {
+    my($val) = @_;
+    my $bits = Math::BigInt->new($val);
+    $bits->badd(Math::BigInt->new(2)->bpow(128)) if $bits->is_neg;
+    my $word = Math::BigInt->new('0x100000000');
+    return pack( 'CN4', tagInteger + 4,
+                 map { $bits->copy->brsft(32 * $_)->bmod($word)->numify } 3, 2, 1, 0 );
+}
+
 package Mac::PropertyList::array;
 
 sub _as_bplist_fragment {
@@ -447,17 +459,21 @@ sub _as_bplist_fragment {
 
     # Only check numbers near the limits exactly, because it's slow.
     if (abs($value) >= 2**62) {
-        my $exact = Math::BigInt->new("$value");
-        die "Integer $value doesn't fit in 64 signed bits\n"
+        # As a string, a floating point number loses some of its digits
+        my $exact = Math::BigInt->new($value =~ /e/i ? sprintf('%.0f', $value) : "$value");
+        die "Integer $value doesn't fit in 128 signed bits\n"
+            if $exact->bcmp('170141183460469231731687303715884105727') > 0
+            || $exact->bcmp('-170141183460469231731687303715884105728') < 0;
+
+        return Mac::PropertyList::WriteBinary::_pack_int_128($exact)
             if $exact->bcmp('9223372036854775807') > 0
             || $exact->bcmp('-9223372036854775808') < 0;
     }
 
     # Per comments in CFBinaryPList.c, only 8-byte integers (and
-    # 16-byte integers, if they're supported, which they're not) are
-    # interpreted as signed. Shorter integers are always unsigned.
-    # Therefore all negative numbers must be written as 8-byte
-    # integers.
+    # 16-byte integers) are interpreted as signed. Shorter integers
+    # are always unsigned. Therefore all other negative numbers must
+    # be written as 8-byte integers.
 
     my $method = $value < 0 ? '_neg_integer' : '_pos_integer';
     my $sub = Mac::PropertyList::WriteBinary->can($method);
