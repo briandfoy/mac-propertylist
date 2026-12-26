@@ -27,7 +27,7 @@ exact limits here are the ones it had for each format.
 
 =head1 COPYRIGHT
 
-Copyright © 2026, brian d foy, C<< <briandfoy@pobox.com> >>
+Copyright © 2026-2027, brian d foy, C<< <briandfoy@pobox.com> >>
 
 =head1 LICENSE
 

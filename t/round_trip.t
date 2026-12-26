@@ -34,7 +34,7 @@ This file was originally in https://github.com/briandfoy/mac-propertylist
 
 =head1 COPYRIGHT
 
-Copyright © 2025, brian d foy, C<< <briandfoy@pobox.com> >>
+Copyright © 2025-2027, brian d foy, C<< <briandfoy@pobox.com> >>
 
 =head1 LICENSE
 

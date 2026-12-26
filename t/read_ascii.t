@@ -31,7 +31,7 @@ that C<plutil -lint> rejects.
 
 =head1 COPYRIGHT
 
-Copyright © 2026, brian d foy, C<< <briandfoy@pobox.com> >>
+Copyright © 2026-2027, brian d foy, C<< <briandfoy@pobox.com> >>
 
 =head1 LICENSE
 

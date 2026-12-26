@@ -29,7 +29,7 @@ and writing it with C<plist_as_string> should give back the same bytes.
 
 =head1 COPYRIGHT
 
-Copyright © 2026, brian d foy, C<< <briandfoy@pobox.com> >>
+Copyright © 2026-2027, brian d foy, C<< <briandfoy@pobox.com> >>
 
 =head1 LICENSE
 
