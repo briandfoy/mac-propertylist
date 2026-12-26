@@ -83,4 +83,16 @@ foreach my $file ( 'not_there' ) {
 		'$@ has the right error message' );
 	}
 
+# These took time proportional to the square of the length.
+foreach my $row (
+	[ 'spaces',             ' ' x 50_000 . 'x'           ],
+	[ 'spaces and a slash', ' ' x 50_000 . '/'           ],
+	) {
+	my( $label, $string ) = @$row;
+	my $start = time;
+	ok( ! eval { parse_plist( $string ); 1 }, "many $label are refused" );
+	like( $@, qr/doesn't look like a valid plist/, '$@ has the right error message' );
+	cmp_ok( time - $start, '<', 4, '... quickly' );
+	}
+
 done_testing();

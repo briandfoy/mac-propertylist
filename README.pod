@@ -18,8 +18,9 @@
 
 =head1 The Mac::PropertyList module
 
-This is the I<README> for the L<Mac::PropertyList> Perl module. It handles
-the XML and binary property list formats (but not the JSON yet).
+This is the I<README> for the L<Mac::PropertyList> Perl module. It reads
+and writes the XML, binary, old-style ASCII, and JSON property list
+formats.
 
 You're probably looking at this because you don't know where else to
 find what you're looking for. Read this once and you might never have
@@ -29,7 +30,7 @@ to read one again for any Perl module.
 
 To read about L<Mac::PropertyList>, look at the embedded documentation
 in the module itself. Inside the distribution, you can format it
-with L<perldoc|https://perldoc.perl.orgperldoc.html>:
+with L<perldoc|https://perldoc.perl.org/perldoc>:
 
 	% perldoc lib/Mac/PropertyList.pm
 
@@ -84,7 +85,7 @@ reflect the state of the main repo and exist only for redundancy:
 
 =over 4
 
-=item * L<https://bitbucket.com/briandfoy/mac-propertylist>
+=item * L<https://bitbucket.org/briandfoy/mac-propertylist>
 
 =item * L<https://codeberg.org/briandfoy/mac-propertylist>
 
@@ -99,7 +100,7 @@ L<GitHub Attestations|https://github.blog/2024-05-02-introducing-artifact-attest
 which allow you to verify that the archive file you have was made from
 the official repo.
 
-You need a GitHub account and the L<gh tool|https://github.com/larsks/ghcli>.
+You need a GitHub account and the L<gh tool|https://github.com/cli/cli>.
 
 	# download the distro file from GitHub, MetaCPAN, or a CPAN mirror
 	$ gh auth login

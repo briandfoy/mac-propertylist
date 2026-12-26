@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Lisa</key>
+	<dict>
+		<key>Sound</key>
+		<string>Why is the worm talking like a lamb?</string>
+	</dict>
+	<key>lamb</key>
+	<dict>
+		<key>Color</key>
+		<string>black</string>
+		<key>Smell</key>
+		<string>lambish</string>
+		<key>Sound</key>
+		<string>baa</string>
+	</dict>
+	<key>pig</key>
+	<dict>
+		<key>Color</key>
+		<string>pink</string>
+		<key>Smell</key>
+		<string>piggish</string>
+		<key>Sound</key>
+		<string>oink</string>
+	</dict>
+	<key>worm</key>
+	<dict>
+		<key>Color</key>
+		<string>pink</string>
+		<key>Smell</key>
+		<string>wormy</string>
+		<key>Sound</key>
+		<string>baa</string>
+	</dict>
+</dict>
+</plist>

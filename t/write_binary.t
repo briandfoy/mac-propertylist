@@ -119,6 +119,22 @@ sub testrep {
 &testrep( integer => '-9223372036854775808',    # Get around 32-bitness
     "\x13\x80\x00\x00\x00\x00\x00\x00\x00" );
 
+# These don't fit in 64 signed bits
+&testrep( integer => '9223372036854775808',
+    "\x14" . "\x00" x 8 . "\x80" . "\x00" x 7 );
+&testrep( integer => '18446744073709551615',
+    "\x14" . "\x00" x 8 . "\xFF" x 8 );
+&testrep( integer => Math::BigInt->new('18446744073709551616'),
+    "\x14" . "\x00" x 7 . "\x01" . "\x00" x 8 );
+&testrep( integer => 2**70,                     # floating point
+    "\x14" . "\x00" x 7 . "\x40" . "\x00" x 8 );
+&testrep( integer => '170141183460469231731687303715884105727',
+    "\x14\x7F" . "\xFF" x 15 );
+&testrep( integer => '-9223372036854775809',
+    "\x14" . "\xFF" x 8 . "\x7F" . "\xFF" x 7 );
+&testrep( integer => '-170141183460469231731687303715884105728',
+    "\x14\x80" . "\x00" x 15 );
+
 &testrep( string => "Hi!",   "\x53\x48\x69\x21" );
 &testrep( string => "",      "\x50" );
 &testrep( string => 'FifteenCharLong',
@@ -262,7 +278,36 @@ is($val, $expect, 'more complex structure') || diag Dumper([$val, $expect]);
 eval {
     $val = as_string( [ sub { 32; } ] );
 };
-isnt($@, '', "writing a subroutine reference should fail");
+like($@, qr/\AWriteBinary: Cannot serialize type 'CODE' at \[0\] at \Q$0\E line \d+\.?$/,
+    "writing a subroutine reference should fail, and say where");
+
+{
+    my $nested = Mac::PropertyList::dict->new({
+        'ok'  => [ &ints(1), { 'fine' => 'x' } ],
+        'pod' => Mac::PropertyList::array->new([ 'a', { 'b' => \'c' } ]),
+    });
+    eval { $val = as_string($nested); };
+    like($@, qr/Cannot serialize type 'SCALAR' at \{pod\}\[1\]\{b\} at /,
+        "the error gives the path to the value");
+
+    eval { $val = as_string( sub { 32; } ); };
+    like($@, qr/Cannot serialize type 'CODE' at the top level at /,
+        "the error says when it is the top-level value");
+
+    eval { $val = as_string({ 'when' => Mac::PropertyList::date->new('yesterday') }); };
+    like($@, qr/Invalid plist date 'yesterday' at \{when\} at \Q$0\E line \d+\.?$/,
+        "a bad date gives the path too");
+}
+
+# The largest and smallest integers that fit are tested above.
+foreach my $integer ( qw( 170141183460469231731687303715884105728
+    -170141183460469231731687303715884105729 ),
+    Math::BigInt->new('170141183460469231731687303715884105728'), 1e40 ) {
+    $val = eval { as_string([ Mac::PropertyList::integer->new($integer) ]) };
+    is($val, undef, "$integer is not written");
+    like($@, qr/\AWriteBinary: Integer \Q$integer\E doesn't fit in 128 signed bits at \[0\] at /,
+        "$integer doesn't fit in 128 signed bits");
+}
 
 {
     my($d1) = { 'A' => 'aye', 'B' => 'bee' };
@@ -270,7 +315,7 @@ isnt($@, '', "writing a subroutine reference should fail");
     $d1->{B} = $d2;
 
     eval { $val = as_string($d1); };
-    like($@, qr/Recursive/, "recursive data structure should fail");
+    like($@, qr/Recursive data structure at \{B\}\{B\} at /, "recursive data structure should fail");
 }
 
 done_testing();

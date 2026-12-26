@@ -61,7 +61,7 @@ my $github    = 'https://github.com/briandfoy/mac-propertylist';
 my $main_file = catfile( 'lib', split /::/, "$module.pm" );
 
 my %WriteMakefile = (
-	'MIN_PERL_VERSION' => '5.010',
+	'MIN_PERL_VERSION' => '5.010001',
 
 	'NAME'          => $module,
 	'ABSTRACT_FROM' => $main_file,
@@ -82,10 +82,10 @@ my %WriteMakefile = (
 		},
 
 	'PREREQ_PM'     => {
+		'Encode'         => '2.40',
 		'HTML::Entities' => '0',
 		'Math::BigInt'   => '0',
 		'MIME::Base64'   => '0',
-		'parent'         => '0',
 		'Scalar::Util'   => '1.11',
 		'Time::Local'    => '0',
 		'XML::Entities'  => '0',

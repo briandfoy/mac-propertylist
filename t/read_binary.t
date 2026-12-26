@@ -228,6 +228,25 @@ for my $index (0 .. $#want) {
 }
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test 128-bit integers. The first three are from real preference files
+# (GitHub #10).
+{
+	foreach my $row (
+		[ '000000000000000000000000000007D0', '2000'                                     ],
+		[ '00000000000000008000000000000000', '9223372036854775808'                      ],
+		[ '00000000000000008000000000000007', '9223372036854775815'                      ],
+		[ '7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', '170141183460469231731687303715884105727'  ],
+		[ '80000000000000000000000000000000', '-170141183460469231731687303715884105728' ],
+		[ 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', '-1'                                       ],
+		) {
+		my( $hex, $expect ) = @$row;
+		my $bplist = 'bplist00' . pack( 'C H32', 0x14, $hex ) . "\x08"
+			. pack( 'x6 CC x4N x4N x4N', 1, 1, 1, 0, 25 );
+		is( $class->new( \ $bplist )->plist->value, $expect, "reads $expect from 128 bits" );
+		}
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # Test UIDs
 {
     note 'Testing UID input';
@@ -246,6 +265,127 @@ for my $index (0 .. $#want) {
         is( $values[$index]->value, $expect[$index],
             "uid at index $index has right value" );
     }
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test the sizes of the references to other objects. Like plutil, read
+# any size except 0.
+{
+	# An array of two strings
+	my $bplist = sub {
+		my( $size ) = @_;
+		my @objects = (
+			"\xA2" . join( '', map { substr pack( 'x5 N', $_ ), 9 - $size } 1, 2 ),
+			"\x51x", "\x51y"
+			);
+		my( $string, @offsets ) = ( 'bplist00' );
+		foreach my $object ( @objects ) {
+			push @offsets, length $string;
+			$string .= $object;
+			}
+		return $string . pack( 'C*', @offsets )
+			. pack( 'x6 CC x4N x4N x4N', 1, $size, scalar @objects, 0, length $string );
+		};
+
+	# With the wrong references, this can recurse and perl warns about that.
+	local $SIG{__WARN__} = sub { warn @_ unless $_[0] =~ /\ADeep recursion/ };
+
+	foreach my $size ( 1 .. 9 ) {
+		my $plist = eval { $class->new( \ $bplist->( $size ) )->plist };
+		is_deeply( $plist && $plist->as_perl, [ qw(x y) ], "reads references of $size bytes" );
+		}
+
+	ok( ! eval { $class->new( \ $bplist->( 0 ) ); 1 }, 'refuses references of 0 bytes' );
+	like( $@, qr/\AThe object references have no size/, '... and says why' );
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test more than 65,535 objects, which need references of 4 bytes
+{
+	require Mac::PropertyList::WriteBinary;
+
+	# is_deeply is slow for big structures
+	my $array = [ 1 .. 70_000 ];
+	my $plist = $class->new( \ Mac::PropertyList::WriteBinary::as_string( $array ) )->plist;
+	is( $plist->count, scalar @$array, 'a big array has all of its elements' );
+	is( join( ',', @{ $plist->as_perl } ), join( ',', @$array ), '... with the right values' );
+
+	my %hash = map { ( "key$_" => "value$_" ) } 1 .. 35_000;
+	$plist = $class->new( \ Mac::PropertyList::WriteBinary::as_string( \%hash ) )->plist;
+	is( $plist->count, scalar keys %hash, 'a big dictionary has all of its keys' );
+	my $perl = $plist->as_perl;
+	is( scalar( grep { ( $perl->{$_} // '' ) ne $hash{$_} } keys %hash ), 0, '... with the right values' );
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test lengths that are larger than the file. Perl makes room for all of
+# the bytes before it reads any, so these ended the program with "Out of
+# memory", and eval can't catch that.
+{
+	# A plist with one object, and maybe the wrong number of objects
+	my $bplist = sub {
+		my( $object, $count ) = @_;
+		return 'bplist00' . $object . "\x08"
+			. pack( 'x6 CC x4N x4N x4N', 1, 1, $count || 1, 0, 8 + length $object );
+		};
+
+	is( $class->new( \ $bplist->( "\x43abc" ) )->plist->value, 'abc', 'reads a length that just fits' );
+
+	my $huge  = "\x13" . pack 'NN', 0x4000_0000, 0;
+	my $minus = "\x13" . "\xFF" x 8;
+	my $left  = qr/\AExpected \S+ more bytes in the binary plist, but there are \d+ /;
+	my $bad   = qr/\AInvalid length \[.*\] in the binary plist/;
+
+	foreach my $row (
+		[ 'huge data',               "\x4F$huge",      $left ],
+		[ 'huge ASCII string',       "\x5F$huge",      $left ],
+		[ 'huge UTF-16 string',      "\x6F$huge",      $left ],
+		[ 'huge array',              "\xAF$huge",      $left ],
+		[ 'huge dictionary',         "\xDF$huge",      $left ],
+		[ 'data one byte too long',  "\x44abc",        $left ],
+		[ 'string past the end',     "\x5Eabc",        $left ],
+		[ 'integer past the end',    "\x13\x00",       $left ],
+		[ 'real past the end',       "\x23\x00",       $left ],
+		[ 'date past the end',       "\x33\x00",       $left ],
+		[ 'UID past the end',        "\x87\x00",       $left ],
+		[ 'negative length',         "\x4F$minus",     $bad  ],
+		[ 'length that is a string', "\x4F\x51x",      $bad  ],
+		) {
+		my( $label, $object, $error ) = @$row;
+		ok( ! eval { $class->new( \ $bplist->( $object ) ); 1 }, "$label is refused" );
+		like( $@, $error, '... and says why' );
+		}
+
+	ok( ! eval { $class->new( \ $bplist->( "\x43abc", 0xFFFF_FFFF ) ); 1 }, 'too many objects are refused' );
+	like( $@, $left, '... and says why' );
+
+	# These are 64-bit numbers
+	my $outside = qr/\AThe binary plist refers to something outside of its data/;
+	foreach my $row (
+		[ 'object count',              -24, $left    ],
+		[ 'number for the top object', -16, $outside ],
+		[ 'table offset',              -8,  $outside ],
+		) {
+		my( $label, $position, $error ) = @$row;
+		my $string = $bplist->( "\x43abc" );
+		substr( $string, $position, 4 ) = "\x00\x00\x01\x00";
+		ok( ! eval { $class->new( \ $string ); 1 }, "a huge $label is refused" );
+		like( $@, $error, '... and says why' );
+		}
+
+	# The one offset in the table is just before the trailer
+	foreach my $offset ( 0, 200 ) {
+		my $string = $bplist->( "\x43abc" );
+		substr( $string, -33, 1 ) = chr $offset;
+		ok( ! eval { $class->new( \ $string ); 1 }, "an object at $offset is refused" );
+		like( $@, $outside, '... and says why' );
+		}
+
+	ok( ! eval { $class->new( \ $bplist->( "\xA1\x07" ) ); 1 }, 'an object that is not there is refused' );
+	like( $@, $outside, '... and says why' );
+
+	ok( ! eval { $class->new( \ 'bplist00' ); 1 }, 'a plist without a trailer is refused' );
+	like( $@, qr/\AThe binary plist is too short/, '... and says why' );
 }
 
 done_testing();

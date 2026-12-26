@@ -4,7 +4,8 @@ use warnings;
 use File::Temp qw{tempfile};
 use Test::More 0.88;	# Because of done_testing();
 
-my $HAS_PLUTIL  = -x '/usr/bin/plutil';
+# Other systems can have a different program with the same name
+my $HAS_PLUTIL  = $^O eq 'darwin' && -x '/usr/bin/plutil';
 
 {
     my $class = 'Mac::PropertyList';

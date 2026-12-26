@@ -65,7 +65,13 @@ subtest 'files' => sub {
 
 			my $string = eval{ plist_as_string( $data ) } or diag "ERROR(plist_as_string): $@";
 			ok defined $string, "plist_as_string returned something";
-			is $string, $contents;
+
+			# Like plutil, plist_as_string escapes only < > & and
+			# writes everything else as UTF-8.
+			( my $expected = $contents ) =~ s/&quot;/"/g;
+			$expected =~ s/&apos;/'/g;
+			$expected =~ s/&#xED;/\xC3\xAD/g;
+			is $string, $expected;
 			};
 		}
 	};

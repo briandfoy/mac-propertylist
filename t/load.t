@@ -44,8 +44,14 @@ received a copy of this license with this distribution.
 
 my @classes = qw(
 	Mac::PropertyList
+	Mac::PropertyList::ReadASCII
 	Mac::PropertyList::ReadBinary
+	Mac::PropertyList::ReadJSON
+	Mac::PropertyList::WriteASCII
 	Mac::PropertyList::WriteBinary
+	Mac::PropertyList::WriteJSON
+	Mac::PropertyList::WriteObjC
+	Mac::PropertyList::WriteSwift
 	);
 
 foreach my $class ( @classes ) {

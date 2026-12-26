@@ -36,12 +36,12 @@ authors:
   family-names: Lloyd
   given-names: Chris
 cff-version: 1.2.0
-date-released: 2022-06-30
+date-released: 2026-10-16
 license: artistic_2
 license-url: https://github.com/briandfoy/mac-propertylist/blob/master/LICENSE
 message: The GitHub page for this module provides formatted citations
 repository-code: https://github.com/briandfoy/mac-propertylist
 title: The Mac::PropertyList Perl module
 type: software
-version: '1.503'
+version: '1.608'
 

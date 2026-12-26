@@ -5,6 +5,50 @@ use strict;
 use Data::Dumper;
 use Mac::PropertyList qw(parse_plist);
 
+=encoding utf8
+
+=head1 NAME
+
+convert_to_perl.pl - turn a property list into a plain Perl data structure
+
+=head1 SYNOPSIS
+
+	% perl convert_to_perl.pl
+
+=head1 DESCRIPTION
+
+Turn the property list at the end of this file into plain Perl hashes,
+arrays, and strings, and show them with L<Data::Dumper>.
+
+This overloads stringification in the C<Mac::PropertyList> classes so that
+each object turns into Perl code, then uses C<eval> on the result. Don't
+do that with a property list that you don't trust. The C<as_perl> method
+in L<Mac::PropertyList> also gives you plain Perl data, without the
+C<eval>.
+
+=head1 SEE ALSO
+
+L<Mac::PropertyList>, L<overload>, L<Data::Dumper>
+
+=head1 SOURCE AVAILABILITY
+
+This project is in GitHub:
+
+	https://github.com/briandfoy/mac-propertylist.git
+
+=head1 AUTHOR
+
+brian d foy, C<< <briandfoy@pobox.com> >>
+
+=head1 COPYRIGHT AND LICENSE
+
+Copyright © 2009-2027, brian d foy <briandfoy@pobox.com>. All rights reserved.
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the Artistic License 2.0.
+
+=cut
+
 my $data = do { local $/; <DATA> };
 my $plist = parse_plist( $data );
 

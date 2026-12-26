@@ -4,6 +4,7 @@ package Mac::PropertyList::WriteBinary;
 use strict;
 use warnings;
 
+use Carp                ();
 use Encode              ();
 use Mac::PropertyList   ();
 use Math::BigInt;
@@ -66,17 +67,24 @@ structures, they cannot be written by this module (they will be
 detected and result in an error — they wouldn't be read correctly by
 CoreFoundation anyway, so you aren't missing much).
 
-=head1 BUGS
+If the structure contains anything else, C<as_string> dies with a message
+that says what it is and where it found it:
 
-C<Mac::PropertyList::date> objects are not handled yet.
+    WriteBinary: Cannot serialize type 'CODE' at {dogs}[0]{bark} at script.pl line 7.
+
+Integers have to fit in 128 signed bits, from -2**127 to 2**127 - 1. Any
+other integer is an error too. Apple's tools use only the low 64 bits of
+an integer that doesn't fit in 64 signed bits, and they never make it
+negative. They get the right number up to 18446744073709551615, but a
+different one if it is larger than that or less than -9223372036854775808.
+
+=head1 BUGS
 
 Objects other than strings (and null) are not uniqued by value,
 only by reference equality. This may change in a future version.
 
 Perl's dictionary keys can only be strings, but a bplist's can be
 any scalar object.
-
-There is no way to write the C<UID> objects used by the keyed archiver.
 
 Perls that do not use IEEE-754 format internally for floating point
 numbers will produce incorrect output.
@@ -194,12 +202,12 @@ sub _assign_id {
 
     if($tp eq 'ARRAY') {
         $fragment = _counted_header(tagArray, scalar @$value);
-        @objrefs = map { $context->_assign_id($_) } @$value;
+        @objrefs = $context->_assign_elements(@$value);
     } elsif($tp eq 'HASH') {
         my(@ks) = sort (CORE::keys %$value);
         $fragment = _counted_header(tagDict, scalar @ks);
         @objrefs = ( ( map { $context->_assign_id($_) } @ks ),
-                     ( map { $context->_assign_id($value->{$_}) } @ks ) );
+                     $context->_assign_values($value, @ks) );
     } elsif(UNIVERSAL::can($tp, '_as_bplist_fragment')) {
         ($fragment, @objrefs) = $value->_as_bplist_fragment($context);
     } else {
@@ -221,6 +229,30 @@ sub _assign_id {
     return $thisid;
 }
 
+# Assign ids to the elements of an array or the values of a dictionary.
+# $context->{path} is where we are in the structure, for error messages.
+sub _assign_elements {
+    my($context, @items) = @_;
+    push @{ $context->{path} }, '';
+    my @ids = map {
+        $context->{path}[-1] = "[$_]";
+        $context->_assign_id($items[$_]);
+    } 0 .. $#items;
+    pop @{ $context->{path} };
+    return @ids;
+}
+
+sub _assign_values {
+    my($context, $hash, @ks) = @_;
+    push @{ $context->{path} }, '';
+    my @ids = map {
+        $context->{path}[-1] = "{$_}";
+        $context->_assign_id($hash->{$_});
+    } @ks;
+    pop @{ $context->{path} };
+    return @ids;
+}
+
 sub _create_fragments {
     my ($value) = @_;
 
@@ -233,10 +265,17 @@ sub _create_fragments {
         refs => { },       # Maps stringified refs to object IDs
         fragments => { },  # Maps object IDs to bplist fragments, except object lists
         objrefs => { },    # Maps object IDs to objref lists
+        path => [ ],       # Where we are in the structure
     });
 
     # Traverse the data structure, and remember the id of the root object
-    $ctxt->{rootid} = $ctxt->_assign_id($value);
+    $ctxt->{rootid} = eval { $ctxt->_assign_id($value) };
+    unless (defined $ctxt->{rootid}) {
+        my $error = $@;
+        $error =~ s/(?: at \S.* line \d+\.)?\n.*\z//s;
+        my $where = join('', @{ $ctxt->{path} }) || 'the top level';
+        Carp::croak("WriteBinary: $error at $where");
+    }
 
     # Figure out how many bytes to use to represent an object id.
     my ($objref_pack);
@@ -341,11 +380,20 @@ sub _pack_int_64 {
     return pack( 'CNN', tagInteger + 3, $high->numify, $low->numify);
 }
 
+sub _pack_int_128 {
+    my($val) = @_;
+    my $bits = Math::BigInt->new($val);
+    $bits->badd(Math::BigInt->new(2)->bpow(128)) if $bits->is_neg;
+    my $word = Math::BigInt->new('0x100000000');
+    return pack( 'CN4', tagInteger + 4,
+                 map { $bits->copy->brsft(32 * $_)->bmod($word)->numify } 3, 2, 1, 0 );
+}
+
 package Mac::PropertyList::array;
 
 sub _as_bplist_fragment {
     my($context, @items) = ( $_[1], $_[0]->value );
-    @items = map { $context->_assign_id($_) } @items;
+    @items = $context->_assign_elements(@items);
 
     return ( Mac::PropertyList::WriteBinary::_counted_header(Mac::PropertyList::WriteBinary::tagArray, scalar @items),
              @items );
@@ -360,7 +408,7 @@ sub _as_bplist_fragment {
 
     return ( Mac::PropertyList::WriteBinary::_counted_header(Mac::PropertyList::WriteBinary::tagDict, scalar @keys),
              ( map { $context->_assign_id($_) } @keys ),
-             ( map { $context->_assign_id($value->{$_}) } @keys ));
+             $context->_assign_values($value, @keys) );
 
 }
 
@@ -409,11 +457,23 @@ use constant tagInteger => 0x10;
 sub _as_bplist_fragment {
     my($value) = $_[0]->value;
 
+    # Only check numbers near the limits exactly, because it's slow.
+    if (abs($value) >= 2**62) {
+        # As a string, a floating point number loses some of its digits
+        my $exact = Math::BigInt->new($value =~ /e/i ? sprintf('%.0f', $value) : "$value");
+        die "Integer $value doesn't fit in 128 signed bits\n"
+            if $exact->bcmp('170141183460469231731687303715884105727') > 0
+            || $exact->bcmp('-170141183460469231731687303715884105728') < 0;
+
+        return Mac::PropertyList::WriteBinary::_pack_int_128($exact)
+            if $exact->bcmp('9223372036854775807') > 0
+            || $exact->bcmp('-9223372036854775808') < 0;
+    }
+
     # Per comments in CFBinaryPList.c, only 8-byte integers (and
-    # 16-byte integers, if they're supported, which they're not) are
-    # interpreted as signed. Shorter integers are always unsigned.
-    # Therefore all negative numbers must be written as 8-byte
-    # integers.
+    # 16-byte integers) are interpreted as signed. Shorter integers
+    # are always unsigned. Therefore all other negative numbers must
+    # be written as 8-byte integers.
 
     my $method = $value < 0 ? '_neg_integer' : '_pos_integer';
     my $sub = Mac::PropertyList::WriteBinary->can($method);
@@ -479,7 +539,7 @@ it under the same terms as Perl itself.
 L<Mac::PropertyList::ReadBinary> for the inverse operation.
 
 Apple's partial published CoreFoundation source code:
-L<http://opensource.apple.com/source/CF/>
+L<https://github.com/apple-oss-distributions/CF>
 
 =cut
 

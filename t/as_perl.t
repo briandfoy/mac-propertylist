@@ -83,4 +83,26 @@ is(
 	);
 }
 
+subtest 'booleans and nulls' => sub {
+	my $parse = $class->can( 'parse_plist' );
+
+	is_deeply( $parse->( '[true,false,[true]]' )->as_perl, [ 'true', 'false', ['true'] ],
+		'booleans in an array' );
+	is_deeply( $parse->( '{"a":true,"b":false}' )->as_perl, { a => 'true', b => 'false' },
+		'booleans in a dict' );
+	is_deeply( $parse->( '<plist><array><true/><false/></array></plist>' )->as_perl, [ 'true', 'false' ],
+		'booleans from XML' );
+	is( $parse->( '<plist><true/></plist>' )->as_perl, 'true', 'a boolean by itself' );
+
+	is_deeply( $parse->( '[null,1]' )->as_perl, [ undef, 1 ], 'null in an array' );
+	is_deeply( $parse->( '{"a":null,"b":{"c":null}}' )->as_perl, { a => undef, b => { c => undef } },
+		'null in a dict' );
+	};
+
+subtest 'a string that is the name of a class' => sub {
+	my $name = $class . '::string';
+	is_deeply( $class->can( 'parse_plist' )->( qq({"a":"$name"}) )->as_perl, { a => $name },
+		'is still a string' );
+	};
+
 done_testing();
