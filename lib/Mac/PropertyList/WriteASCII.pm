@@ -59,6 +59,17 @@ dictionaries, and plain Perl scalars, which it writes as strings.
 The layout follows C<NSDictionary>'s description: four spaces of
 indentation per level and dictionary keys in sorted order.
 
+=head2 Functions
+
+=over 4
+
+=item as_string( PLIST )
+
+Returns the property list as a string in the ASCII format. If it can't
+write all of it, it warns and returns nothing.
+
+=back
+
 =head1 SEE ALSO
 
 L<Mac::PropertyList>, L<Mac::PropertyList::ReadASCII>,

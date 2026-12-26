@@ -93,6 +93,17 @@ unblessed array and hash references, which it writes as arrays and
 objects, plain Perl scalars, which it writes as strings, and C<undef>,
 which it writes as C<null>.
 
+=head2 Functions
+
+=over 4
+
+=item as_string( PLIST )
+
+Returns the property list as UTF-8 bytes in the JSON format. If it can't
+write all of it, it warns and returns nothing.
+
+=back
+
 =head1 SEE ALSO
 
 L<Mac::PropertyList>, L<Mac::PropertyList::ReadJSON>
