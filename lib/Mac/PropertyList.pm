@@ -329,9 +329,9 @@ doesn't fit in 64 bits
 =back
 
 It also croaks if arrays and dictionaries are nested too deeply, in any
-format. The maximum depth is hard-coded at 512, which mirrors B<plutil>.
-In XML, that's 512 open elements, including the C<plist> but not empty
-ones such as C<< <array/> >>.
+format. The maximum depth is hard-coded at 512, which mirrors Apple's
+B<plutil>. In XML, that's 512 open elements, including the C<plist> but not
+empty ones such as C<< <array/> >>.
 
 =cut
 
@@ -966,12 +966,12 @@ C<< < >>, C<< > >>, and C<&>, writes empty arrays and dictionaries as
 C<< <array/> >> and C<< <dict/> >>, and wraps base64 data the same
 way. The C<create_from_*> functions also return UTF-8.
 
-Also like B<plutil>, it writes control characters in strings and keys as
-they are. XML 1.0 has no way to represent any of them except tab, newline,
-and carriage return, so a property list with one of the others isn't
-well-formed XML. This module and B<plutil> can still read it, but strict
-XML parsers refuse it. If something else has to read your XML, remove
-those characters first.
+Also like Apple's B<plutil>, it writes control characters in strings and
+keys as they are. XML 1.0 has no way to represent any of them except tab,
+newline, and carriage return, so a property list with one of the others
+isn't well-formed XML. This module and Apple's B<plutil> can still read it,
+but strict XML parsers refuse it. If something else has to read your XML,
+remove those characters first.
 
 The other formats come from the C<as_string> function in
 L<Mac::PropertyList::WriteBinary>, L<Mac::PropertyList::WriteASCII>, or

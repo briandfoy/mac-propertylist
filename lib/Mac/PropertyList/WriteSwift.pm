@@ -44,10 +44,11 @@ There is no module to read it back.
 
 The result is what Apple's C<plutil -convert swift> writes on macOS
 15.7.9, including its odd indentation, its order for dictionary keys, and
-its bugs. See L</Bugs from plutil>. Later versions of B<plutil> can write
-something else.
+its bugs. See L</Bugs from Apple's plutil>. Later versions of Apple's
+B<plutil> can write something else.
 
-Dates and data need C<import Foundation>, which B<plutil> doesn't write.
+Dates and data need C<import Foundation>, which Apple's B<plutil> doesn't
+write.
 
 There is no way to write a UID or an undefined value. If there is one, or
 anything else that isn't a property list value, C<as_string> warns, says
@@ -57,11 +58,11 @@ Besides the C<Mac::PropertyList> objects, C<as_string> accepts unblessed
 array and hash references, which it writes as arrays and dictionaries, and
 plain Perl scalars, which it writes as strings.
 
-=head2 Bugs from plutil
+=head2 Bugs from Apple's plutil
 
-Some of what B<plutil> writes doesn't compile, or has a different value
-than the property list. This module writes the same thing, but it warns
-when it finds one of these, and B<plutil> doesn't:
+Some of what Apple's B<plutil> writes doesn't compile, or has a different
+value than the property list. This module writes the same thing, but it
+warns when it finds one of these, and Apple's B<plutil> doesn't:
 
 =over 4
 
@@ -95,16 +96,17 @@ characters in the name, but not the others.
 
 =back
 
-=head2 Differences from plutil
+=head2 Differences from Apple's plutil
 
 Keys that have characters outside of ASCII come after the ones that don't,
-in the order of their code points. B<plutil> puts C<é> next to C<e>.
+in the order of their code points. Apple's B<plutil> puts C<é> next to
+C<e>.
 
 If the values at the top level have different types, there's a type
-annotation, such as C<[String : Any]>. B<plutil> sometimes adds one when they
-are all strings or all dictionaries, because of how macOS stores them. This
-module does the same thing for an array of strings, but not for the others.
-The data are the same either way.
+annotation, such as C<[String : Any]>. Apple's B<plutil> sometimes adds one
+when they are all strings or all dictionaries, because of how macOS stores
+them. This module does the same thing for an array of strings, but not for
+the others. The data are the same either way.
 
 =head2 Functions
 
@@ -117,8 +119,8 @@ write all of it, it warns and returns nothing.
 
 The name of the variable is the last part of FILENAME, without its
 extension. This doesn't open the file, so it doesn't have to exist. Without
-a FILENAME, it uses C<< <stdin> >>, as B<plutil> does. That isn't a legal
-name.
+a FILENAME, it uses C<< <stdin> >>, as Apple's B<plutil> does. That isn't a
+legal name.
 
 =back
 
@@ -196,7 +198,7 @@ sub _annotation {
 
 	return $type eq 'array' ? ' : [Any]' : ' : [String : Any]' if $count > 1;
 
-	_warning( 'needs a type annotation that plutil does not write', "<$type>", '' )
+	_warning( "needs a type annotation that Apple's plutil doesn't write", "<$type>", '' )
 		if $count == 0 or $has_booleans && $has_numbers;
 
 	return ' : [Any]' if $type eq 'array' and $types{string} and _looks_mixed( @$value );

@@ -51,8 +51,8 @@ binary with L<Mac::PropertyList::WriteBinary>. If you want to change the
 structure in between that's your business. :)
 
 It croaks if a value is inside more than 512 arrays and dictionaries. That
-maximum depth is hard-coded, and mirrors B<plutil>. A property list that
-contains itself always goes past it.
+maximum depth is hard-coded, and mirrors Apple's B<plutil>. A property list
+that contains itself always goes past it.
 
 See L<Mac::PropertyList> for more details.
 

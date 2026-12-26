@@ -41,11 +41,11 @@ differences:
 
 =over 4
 
-=item * dictionary keys are sorted, where B<plutil> writes them in no
-particular order
+=item * dictionary keys are sorted, where Apple's B<plutil> writes them in
+no particular order
 
-=item * a real from a JSON plist also gets 17 digits, where B<plutil>
-keeps more of them if it goes from JSON to JSON
+=item * a real from a JSON plist also gets 17 digits, where Apple's
+B<plutil> keeps more of them if it goes from JSON to JSON
 
 =back
 
@@ -81,7 +81,7 @@ UID, or a real that is not a finite number
 
 =back
 
-Like B<plutil>, C<as_string> refuses the whole property list if any
+Like Apple's B<plutil>, C<as_string> refuses the whole property list if any
 part of it doesn't convert. It warns, says where it found the first
 problem, and returns nothing. It never returns part of a property list.
 

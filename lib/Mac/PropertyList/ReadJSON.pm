@@ -52,13 +52,13 @@ rejects the same things as Apple's B<plutil>:
 =item * the text is UTF-8 or UTF-16, with or without a byte-order mark
 
 =item * a value can't be inside more than 512 arrays and objects. That
-maximum depth is hard-coded, and mirrors B<plutil>.
+maximum depth is hard-coded, and mirrors Apple's B<plutil>.
 
 =back
 
-There are two exceptions. Unlike B<plutil>, it rejects all invalid UTF-8,
-where B<plutil> replaces some of it with U+FFFD, and it keeps a U+FEFF at
-the start of a string.
+There are two exceptions. Unlike Apple's B<plutil>, it rejects all invalid
+UTF-8, where Apple's B<plutil> replaces some of it with U+FFFD, and it keeps
+a U+FEFF at the start of a string.
 
 The values become these types:
 

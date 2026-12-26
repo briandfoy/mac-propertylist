@@ -42,10 +42,12 @@ There is no module to read it back.
 
 The result is what Apple's C<plutil -convert objc -o -> writes on macOS
 15.7.9, including its order for dictionary keys and its bugs. See
-L</Bugs from plutil>. Later versions of B<plutil> can write something else.
+L</Bugs from Apple's plutil>. Later versions of Apple's B<plutil> can write
+something else.
 
-If B<plutil> writes to a file, it also adds an C<#import> for a header
-file, and it can write that header file. This module doesn't do either.
+If Apple's B<plutil> writes to a file, it also adds an C<#import> for a
+header file, and it can write that header file. This module doesn't do
+either.
 
 There is no way to write data, a date, a UID, or an undefined value. If
 there is one, or anything else that isn't a property list value,
@@ -56,11 +58,11 @@ Besides the C<Mac::PropertyList> objects, C<as_string> accepts unblessed
 array and hash references, which it writes as arrays and dictionaries, and
 plain Perl scalars, which it writes as strings.
 
-=head2 Bugs from plutil
+=head2 Bugs from Apple's plutil
 
-Some of what B<plutil> writes doesn't compile, or has a different value
-than the property list. This module writes the same thing, but it warns
-when it finds one of these, and B<plutil> doesn't:
+Some of what Apple's B<plutil> writes doesn't compile, or has a different
+value than the property list. This module writes the same thing, but it
+warns when it finds one of these, and Apple's B<plutil> doesn't:
 
 =over 4
 
@@ -84,17 +86,19 @@ which don't compile.
 positive number.
 
 =item * The name of the variable is the name of the file, even if it isn't
-a legal name, such as C<a.b>, C<1st>, or C<int>. B<plutil> changes spaces and
-hyphens to underscores, and removes symbols from the ends, but that isn't
-enough. This checks the ASCII characters in the name, the words from the C
-language, and a few other names, but not everything in the header files.
+a legal name, such as C<a.b>, C<1st>, or C<int>. Apple's B<plutil> changes
+spaces and hyphens to underscores, and removes symbols from the ends, but
+that isn't enough. This checks the ASCII characters in the name, the words
+from the C language, and a few other names, but not everything in the header
+files.
 
 =back
 
-=head2 Differences from plutil
+=head2 Differences from Apple's plutil
 
 Keys that have characters outside of ASCII come after the ones that don't,
-in the order of their code points. B<plutil> puts C<é> next to C<e>.
+in the order of their code points. Apple's B<plutil> puts C<é> next to
+C<e>.
 
 =head2 Functions
 
@@ -107,8 +111,8 @@ can't write all of it, it warns and returns nothing.
 
 The name of the variable comes from the last part of FILENAME, without its
 extension. This doesn't open the file, so it doesn't have to exist. Without
-a FILENAME, the name is C<stdin>, as it is in B<plutil>. You can't use that
-as a name, because the C library does.
+a FILENAME, the name is C<stdin>, as it is in Apple's B<plutil>. You can't
+use that as a name, because the C library does.
 
 =back
 

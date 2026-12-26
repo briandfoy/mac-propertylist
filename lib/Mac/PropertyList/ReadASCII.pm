@@ -85,7 +85,7 @@ before a closing C<}>, and junk after the pairs of a C<.strings> file.
 It does not read the GNUstep extensions such as C<< <*I42> >>.
 
 It croaks if a value is inside more than 512 arrays and dictionaries. That
-maximum depth is hard-coded, and mirrors B<plutil>.
+maximum depth is hard-coded, and mirrors Apple's B<plutil>.
 
 C<parse_plist> in L<Mac::PropertyList> only sends text here if it
 starts with a dictionary, array, quoted string, or data. Use this
@@ -102,10 +102,10 @@ to write other characters, and all of them need a quoted string:
 
 An unquoted string can't have them, so C<< direct = café; >> is an error.
 
-Octal escapes use the NeXTSTEP character set, which B<plutil> uses too. It
-is the same as ASCII up to C<\177>. Above that, most of its numbers are
-different from the ones in Latin-1, so an escape meant as Latin-1 gives the
-wrong character:
+Octal escapes use the NeXTSTEP character set, which Apple's B<plutil> uses
+too. It is the same as ASCII up to C<\177>. Above that, most of its numbers
+are different from the ones in Latin-1, so an escape meant as Latin-1 gives
+the wrong character:
 
 	Character  NeXTSTEP  Latin-1
 	é          \335      \351
@@ -118,11 +118,11 @@ A quoted string can have a null character (U+0000), as itself, as
 C<\U0000>, or as C<\0>. It stays in the string, and it doesn't end it. This
 isn't the C<null> value from JSON, which this format doesn't have. All of
 the writers keep the character, but XML doesn't allow it, so the XML isn't
-valid even though this module and B<plutil> read it.
+valid even though this module and Apple's B<plutil> read it.
 
 The octal escapes C<\376> and C<\377> have no character in the NeXTSTEP set.
-B<plutil> turns them into null characters, but this reader turns them into
-U+FFFD, the Unicode replacement character.
+Apple's B<plutil> turns them into null characters, but this reader turns
+them into U+FFFD, the Unicode replacement character.
 
 A character is the same in Perl however the file wrote it, so nothing
 remembers which way that was. L<Mac::PropertyList::WriteASCII> writes only
