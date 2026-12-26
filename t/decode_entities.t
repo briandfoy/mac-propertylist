@@ -66,4 +66,9 @@ diag( Dumper( $plist ) . "\n" ) if $ENV{DEBUG};
 is( $plist->[0]->value, 'Mimi & Buster' );
 is( $plist->[1]->value, 'Buster "Bean"' );
 
+subtest "doesn't change HTML::Entities for the rest of the program" => sub {
+	is HTML::Entities::encode_entities( "\x{e9}" ), '&eacute;', 'an accented letter has its HTML name';
+	is HTML::Entities::encode_entities( "'" ), '&#39;', 'an apostrophe has its HTML number';
+	};
+
 done_testing();

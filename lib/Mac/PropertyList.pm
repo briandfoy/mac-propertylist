@@ -13,22 +13,6 @@ use Encode ();
 use HTML::Entities;
 use XML::Entities;
 
-BEGIN {
-	%HTML::Entities::char2entity = %{
-		# XML::Entities::Data::char2entity('all');
-		# We explicitly do not want *all* here. 'all' in the XML::Entities module
-		# is JUST PLAIN WRONG, as these are HTML entities that are NOT part of XML.
-
-		{
-			'&' => '&amp;',
-			'<' => '&lt;',
-			'>' => '&gt;',
-			"'" => "&apos;",
-			'"' => '&quot;',
-		}
-	};
-}
-
 use Exporter qw(import);
 
 our @EXPORT_OK = qw(
