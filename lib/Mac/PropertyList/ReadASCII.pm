@@ -81,6 +81,9 @@ Unlike Apple's parser, it rejects an unterminated quoted string just
 before a closing C<}>, and junk after the pairs of a C<.strings> file.
 It does not read the GNUstep extensions such as C<< <*I42> >>.
 
+It croaks if a value is inside more than 512 arrays and dictionaries. That
+maximum depth is hard-coded, and mirrors B<plutil>.
+
 C<parse_plist> in L<Mac::PropertyList> only sends text here if it
 starts with a dictionary, array, quoted string, or data. Use this
 module directly to read a C<.strings> file or a bare unquoted string.
@@ -133,6 +136,10 @@ my $Space        = qr/[\x09-\x0D\x20\x{2028}\x{2029}]/;
 my $DataSpace    = qr/[\x09\x0A\x0D\x20\x{2028}\x{2029}]/;
 my $UnquotedChar = qr/[A-Za-z0-9_\$\/:.-]/;
 
+# This mirrors plutil, which refuses a value inside more arrays and
+# dictionaries than this.
+my $MaxDepth = 512;
+
 sub _decode_text {
 	my $text = shift;
 
@@ -169,7 +176,7 @@ sub _parse {
 	# A string followed by more text is a .strings file: dictionary
 	# pairs without the braces.
 	pos( $$t ) = 0;
-	my $dict = $self->_read_dict_content;
+	my $dict = $self->_read_value( { pairs => {}, no_braces => 1 } );
 	$self->_error( "Expected a dictionary key" )
 		unless pos( $$t ) == length $$t;
 	return $dict;
@@ -190,22 +197,42 @@ sub _skip_space {
 		}
 	}
 
+# Read a value and everything in it. The arrays and dictionaries that are
+# still open are on a stack, with the innermost one last, so nested ones
+# don't need recursion.
 sub _read_value {
-	my $self = shift;
-	my $t    = \ $self->{text};
+	my( $self, @open ) = @_;
+	my $t = \ $self->{text};
 
-	$self->_skip_space;
+	my $value;
+	while( 1 ) {
+		# Put the value in the innermost container. If that closes the
+		# container, then it's the value for the next one out.
+		while( @open ) {
+			$value = $open[-1]{items}
+				? $self->_continue_array( $open[-1], $value )
+				: $self->_continue_dict( $open[-1], $value );
+			last unless defined $value;
+			pop @open;
+			}
+		return $value if defined $value;
 
-	if(    $$t =~ m/\G\{/gc ) { return $self->_read_dict }
-	elsif( $$t =~ m/\G\(/gc ) { return $self->_read_array }
-	elsif( $$t =~ m/\G</gc  ) { return $self->_read_data }
-	elsif( defined( my $string = $self->_read_string ) ) {
-		return Mac::PropertyList::string->new( $string );
+		$self->_skip_space;
+		$self->_error( "Too many nested arrays or dictionaries (the maximum depth is $MaxDepth)" )
+			if @open > $MaxDepth;
+
+		if(    $$t =~ m/\G\{/gc ) { push @open, { pairs => {} } }
+		elsif( $$t =~ m/\G\(/gc ) { push @open, { items => [] } }
+		elsif( $$t =~ m/\G</gc  ) { $value = $self->_read_data }
+		elsif( defined( my $string = $self->_read_string ) ) {
+			$value = Mac::PropertyList::string->new( $string );
+			}
+		else {
+			$self->_error( pos( $$t ) == length $$t
+				? "Unexpected end of the plist"
+				: "Expected a string, data, array, or dictionary" );
+			}
 		}
-
-	$self->_error( pos( $$t ) == length $$t
-		? "Unexpected end of the plist"
-		: "Expected a string, data, array, or dictionary" );
 	}
 
 sub _read_string {
@@ -269,39 +296,38 @@ sub _read_data {
 	return Mac::PropertyList::data->new( pack 'H*', $hex );
 	}
 
-sub _read_array {
-	my $self = shift;
-	my $t    = \ $self->{text};
+# Add the value, if there is one, to an open array. Return the array if it
+# ends here, or nothing if another value comes next.
+sub _continue_array {
+	my( $self, $array, $value ) = @_;
+	my $t = \ $self->{text};
 
-	my @array;
-	while( 1 ) {
+	my $more = 1;
+	if( defined $value ) {
+		push @{ $array->{items} }, $value;
 		$self->_skip_space;
-		last if $$t =~ m/\G\)/gc;
-		push @array, $self->_read_value;
-		$self->_skip_space;
-		next if $$t =~ m/\G,/gc;
-		last if $$t =~ m/\G\)/gc;
-		$self->_error( "Expected , or ) in an array" );
+		$more = $$t =~ m/\G,/gc;
 		}
 
-	return Mac::PropertyList::array->new( \@array );
+	$self->_skip_space if $more;
+	return Mac::PropertyList::array->new( $array->{items} ) if $$t =~ m/\G\)/gc;
+	$self->_error( "Expected , or ) in an array" ) unless $more;
+	return;
 	}
 
-sub _read_dict {
-	my $self = shift;
-	my $t    = \ $self->{text};
+# Add the value, if there is one, to an open dictionary, and read up to the
+# next value. Return the dictionary if it ends here. The pairs end at
+# something that cannot start a key.
+sub _continue_dict {
+	my( $self, $dict, $value ) = @_;
+	my $t = \ $self->{text};
 
-	my $dict = $self->_read_dict_content;
-	$$t =~ m/\G\}/gc or $self->_error( "Expected a dictionary key or }" );
-	return $dict;
-	}
+	if( defined $value ) {
+		$self->_skip_space;
+		$$t =~ m/\G;/gc or $self->_error( "Expected ; after a dictionary value" );
+		$dict->{pairs}{ $dict->{key} } = $value;
+		}
 
-# Read key = value; pairs until something that cannot start a key.
-sub _read_dict_content {
-	my $self = shift;
-	my $t    = \ $self->{text};
-
-	my %hash;
 	while( 1 ) {
 		$self->_skip_space;
 		my $key = $self->_read_string;
@@ -309,18 +335,17 @@ sub _read_dict_content {
 
 		$self->_skip_space;
 		if( $$t =~ m/\G;/gc ) {
-			$hash{$key} = Mac::PropertyList::string->new( $key );
+			$dict->{pairs}{$key} = Mac::PropertyList::string->new( $key );
 			next;
 			}
 		$$t =~ m/\G=/gc or $self->_error( "Expected = or ; after a dictionary key" );
-
-		my $value = $self->_read_value;
-		$self->_skip_space;
-		$$t =~ m/\G;/gc or $self->_error( "Expected ; after a dictionary value" );
-		$hash{$key} = $value;
+		$dict->{key} = $key;
+		return;
 		}
 
-	return Mac::PropertyList::dict->new( \%hash );
+	$dict->{no_braces} or $$t =~ m/\G\}/gc
+		or $self->_error( "Expected a dictionary key or }" );
+	return Mac::PropertyList::dict->new( $dict->{pairs} );
 	}
 
 sub _error {

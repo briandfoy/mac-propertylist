@@ -41,13 +41,14 @@ received a copy of this license with this distribution.
 my $class = 'Mac::PropertyList::WriteASCII';
 use_ok( $class, qw(as_string) ) or BAIL_OUT( "$class did not compile\n" );
 use_ok( 'Mac::PropertyList::ReadASCII' );
+use_ok( 'Mac::PropertyList::WriteBinary' );
 
 my $dir = catfile( qw(plists ascii) );
 opendir my $dh, $dir or BAIL_OUT( "Could not open $dir: $!" );
 my @accept = sort grep { /-accept-.*\.plist\z/ && ! /\A4[01]-/ } readdir $dh;
 closedir $dh;
 
-is( scalar @accept, 39, 'found the fixtures to accept' );
+is( scalar @accept, 41, 'found the fixtures to accept' );
 
 subtest 'round trip' => sub {
 	foreach my $name ( @accept ) {
@@ -96,16 +97,8 @@ HERE
 		'the same reference twice is not a loop' );
 	};
 
-subtest 'conversions' => sub {
+subtest 'strings and data' => sub {
 	my @cases = (
-		[ 'integer',        Mac::PropertyList::integer->new( 42 ),                          '42' ],
-		[ 'negative',       Mac::PropertyList::integer->new( -7 ),                          '"-7"' ],
-		[ 'real',           Mac::PropertyList::real->new( '3.14' ),                         '"3.14"' ],
-		[ 'whole real',     Mac::PropertyList::real->new( 2 ),                              '2' ],
-		[ 'true',           Mac::PropertyList::true->new,                                   '1' ],
-		[ 'false',          Mac::PropertyList::false->new,                                  '0' ],
-		[ 'date',           Mac::PropertyList::date->new( '2001-01-01T00:00:00Z' ),         '"2001-01-01 00:00:00 +0000"' ],
-		[ 'date fraction',  Mac::PropertyList::date->new( '2001-01-01T00:00:00.5Z' ),       '"2001-01-01 00:00:00 +0000"' ],
 		[ 'data',           Mac::PropertyList::data->new( "\x00\x0f\xbd\xff\x01\x02" ),     '<000fbdff 0102>' ],
 		[ 'empty data',     Mac::PropertyList::data->new( '' ),                             '<>' ],
 		[ 'bare string',    Mac::PropertyList::string->new( 'plain_1' ),                    'plain_1' ],
@@ -136,21 +129,25 @@ subtest 'refusals' => sub {
 	push @$loop, $loop;
 
 	my @cases = (
-		[ 'uid',          Mac::PropertyList::uid->new( '03' ),             qr/can't write a uid at the top level/ ],
-		[ 'undef',        undef,                                           qr/can't write an undefined value at the top level/ ],
-		[ 'scalar ref',   \ 'x',                                           qr/can't write a SCALAR at the top level/ ],
-		[ 'code ref',     sub { 1 },                                       qr/can't write a CODE at the top level/ ],
-		[ 'other object', bless( {}, 'Some::Class' ),                      qr/can't write a Some::Class at the top level/ ],
-		[ 'bad date',     Mac::PropertyList::date->new( 'yesterday' ),     qr/can't write a date that isn't ISO 8601 \(yesterday\)/ ],
-		[ 'wide data',    Mac::PropertyList::data->new( "\x{100}" ),       qr/can't write data with characters above 0xFF/ ],
-		[ 'loop',         $loop,                                           qr/can't write a structure that contains itself at \[0\]/ ],
+		[ 'integer',      Mac::PropertyList::integer->new( 42 ),           qr/<integer> items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'real',         Mac::PropertyList::real->new( '3.14' ),          qr/<real> items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'true',         Mac::PropertyList::true->new,                    qr/<true> items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'false',        Mac::PropertyList::false->new,                   qr/<false> items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'date',         Mac::PropertyList::date->new( '2001-01-01T00:00:00Z' ), qr/<date> items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'uid',          Mac::PropertyList::uid->new( '03' ),             qr/UID items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'undef',        undef,                                           qr/undefined \(null\) values cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'scalar ref',   \ 'x',                                           qr/SCALAR items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'code ref',     sub { 1 },                                       qr/CODE items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'other object', bless( {}, 'Some::Class' ),                      qr/Some::Class items cannot be represented in ASCII plists \(found at the top level\)/ ],
+		[ 'wide data',    Mac::PropertyList::data->new( "\x{100}" ),       qr/<data> items with characters above 0xFF cannot be represented in ASCII plists/ ],
+		[ 'loop',         $loop,                                           qr/structures that contain themselves cannot be represented in ASCII plists \(found at \[0\]\)/ ],
 		[ 'nested uid',
 			Mac::PropertyList::dict->new( { foo => Mac::PropertyList::array->new( [
 				map( { Mac::PropertyList::string->new( $_ ) } qw(a b c) ),
 				Mac::PropertyList::uid->new( '01' ),
 				] ) } ),
-			qr/can't write a uid at \{foo\}\[3\]/ ],
-		[ 'undef in hash', { a => { b => undef } },                        qr/can't write an undefined value at \{a\}\{b\}/ ],
+			qr/UID items cannot be represented in ASCII plists \(found at \{foo\}\[3\]\)/ ],
+		[ 'undef in hash', { a => { b => undef } },                        qr/undefined \(null\) values cannot be represented in ASCII plists \(found at \{a\}\{b\}\)/ ],
 		);
 
 	foreach my $case ( @cases ) {
@@ -162,7 +159,34 @@ subtest 'refusals' => sub {
 
 		is( scalar @result, 0, "$label: returns nothing" );
 		is( scalar @warnings, 1, "$label: warns once" );
-		like( $warnings[0] // '', qr/\AWriteASCII $pattern/, "$label: says why and where" );
+		like( $warnings[0] // '', qr/\A$pattern/, "$label: says why and where" );
+		like( $warnings[0] // '', qr/ at \Q$0\E line \d+\.?$/, "$label: gives the caller's line" );
+		}
+	};
+
+# What matters is the types in the plist, and not the format it came from.
+subtest 'from other formats' => sub {
+	my $fits = { name => Mac::PropertyList::string->new( 'Snoopy' ),
+		tags => Mac::PropertyList::array->new( [ Mac::PropertyList::data->new( "\x00\xff" ) ] ) };
+	my $does_not_fit = { age => Mac::PropertyList::integer->new( 76 ) };
+
+	my %writers = (
+		XML    => \&Mac::PropertyList::plist_as_string,
+		binary => \&Mac::PropertyList::WriteBinary::as_string,
+		);
+
+	foreach my $format ( sort keys %writers ) {
+		my( $good, $bad ) = map {
+			Mac::PropertyList::parse_plist( $writers{$format}->( Mac::PropertyList::dict->new( $_ ) ) )
+			} $fits, $does_not_fit;
+
+		is( as_string( $good ), "{\n    name = Snoopy;\n    tags = (\n        <00ff>\n    );\n}\n",
+			"$format: writes types that ASCII has" );
+
+		my @warnings;
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		is( scalar as_string( $bad ), undef, "$format: refuses types that ASCII doesn't have" );
+		like( $warnings[0] // '', qr/<integer> items cannot be represented in ASCII plists \(found at \{age\}\)/, "$format: says why and where" );
 		}
 	};
 

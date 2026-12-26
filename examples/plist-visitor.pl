@@ -7,6 +7,53 @@ use Mac::PropertyList qw(parse_plist);
 use JSON::Any;
 use Storable qw(dclone);
 
+=encoding utf8
+
+=head1 NAME
+
+plist-visitor.pl - an experiment with visiting each item in a property list
+
+=head1 SYNOPSIS
+
+	% perl plist-visitor.pl
+
+=head1 DESCRIPTION
+
+This adds an C<introduce> method to the C<Mac::PropertyList> containers.
+It walks through the property list and calls the C<visit> method of a
+visitor object for each item. The C<Visitor> class shows the type of each
+container, and the key and value of everything else.
+
+The call to C<introduce> is commented out. As it is, this shows the
+property list at the end of this file as a plain Perl data structure, the
+same way that F<convert_to_perl.pl> does.
+
+You need L<JSON::Any> to run this, although the code that uses it is also
+commented out.
+
+=head1 SEE ALSO
+
+L<Mac::PropertyList>, L<JSON::Any>, L<Storable>
+
+=head1 SOURCE AVAILABILITY
+
+This project is in Github:
+
+	https://github.com/briandfoy/mac-propertylist.git
+
+=head1 AUTHOR
+
+brian d foy, C<< <briandfoy@pobox.com> >>
+
+=head1 COPYRIGHT AND LICENSE
+
+Copyright © 2009-2026, brian d foy <briandfoy@pobox.com>. All rights reserved.
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the Artistic License 2.0.
+
+=cut
+
 my $data = do { local $/; <DATA> };
 
 my $plist = parse_plist( $data );

@@ -33,29 +33,22 @@ a string of 7-bit ASCII characters ending in a newline. Characters
 outside of printable ASCII are written as C<\U> escapes, so the
 string needs no encoding.
 
-The format has only strings, data, arrays and dictionaries. Other
-types are converted to strings in the form Apple prints them in its
-own old-style output, such as C<NSDictionary>'s description:
+The format has only strings, data, arrays, and dictionaries. It doesn't
+matter which format the property list came from, as long as it has only
+those types.
 
-=over 4
+There is no way to write an integer, a real, a boolean, a date, a UID, or
+an undefined value. If the structure contains one, or anything else that
+isn't a property list value, C<as_string> warns, says what it is and where
+it found it, and returns nothing. It never returns part of a property list,
+and it never turns a value into some other type. The warning looks like
+this:
 
-=item * integers are written as their digits
+	<integer> items cannot be represented in ASCII plists (found at
+	{dogs}[0]{age}) at script.pl line 7.
 
-=item * reals are written as their stored text
-
-=item * true and false are written as C<1> and C<0>
-
-=item * dates are written as C<"2001-01-01 00:00:00 +0000">, and any
-fraction of a second is dropped
-
-=back
-
-Reading the result back gives strings for all of these.
-
-The format has no way to write a UID or an undefined value. If the
-structure contains one, or anything else that isn't a property list
-value, C<as_string> warns, says where it found it, and returns
-nothing. It never returns part of a property list.
+If you want one of those values as a string, replace it with a
+C<Mac::PropertyList::string> object first.
 
 Besides the C<Mac::PropertyList> objects, C<as_string> accepts
 unblessed array and hash references, which it writes as arrays and
@@ -84,7 +77,7 @@ sub as_string {
 	unless( defined $string ) {
 		my $error = $@;
 		chomp $error;
-		carp "WriteASCII $error";
+		carp $error;
 		return;
 		}
 
@@ -95,19 +88,19 @@ sub as_string {
 sub _refuse {
 	my( $what, $path ) = @_;
 	my $where = length $path ? $path : 'the top level';
-	die "can't write $what at $where\n";
+	die "$what cannot be represented in ASCII plists (found at $where)\n";
 	}
 
 sub _write {
 	my( $value, $depth, $path, $seen ) = @_;
 
-	_refuse( 'an undefined value', $path ) unless defined $value;
+	_refuse( 'undefined (null) values', $path ) unless defined $value;
 
 	my $type = ref $value;
 	return _string( $value ) if $type eq '';
 
 	my $address = refaddr $value;
-	_refuse( 'a structure that contains itself', $path )
+	_refuse( 'structures that contain themselves', $path )
 		if $seen->{$address};
 	local $seen->{$address} = 1;
 
@@ -121,7 +114,7 @@ sub _write {
 		return _dict( $value, $depth, $path, $seen );
 		}
 
-	_refuse( "a $type", $path );
+	_refuse( "$type items", $path );
 	}
 
 sub _array {
@@ -183,23 +176,11 @@ sub _data {
 	my( $bytes, $path ) = @_;
 
 	utf8::downgrade( $bytes, 1 )
-		or _refuse( 'data with characters above 0xFF', $path );
+		or _refuse( '<data> items with characters above 0xFF', $path );
 
 	my @groups = unpack '(H8)*', $bytes;
 
 	return '<' . join( ' ', @groups ) . '>';
-	}
-
-# Turn our ISO 8601 text into the form Apple prints, dropping any
-# fraction of a second.
-sub _date {
-	my( $text, $path ) = @_;
-
-	my @parts = $text =~ m/
-		\A (\d{4}) - (\d\d) - (\d\d) T (\d\d) : (\d\d) : (\d\d) (?: \.\d+ )? Z \z
-		/x or _refuse( "a date that isn't ISO 8601 ($text)", $path );
-
-	return _string( sprintf '%s-%s-%s %s:%s:%s +0000', @parts );
 	}
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
@@ -216,25 +197,25 @@ package Mac::PropertyList::ustring;
 sub _as_ascii { Mac::PropertyList::WriteASCII::_string( $_[0]->value ) }
 
 package Mac::PropertyList::integer;
-sub _as_ascii { Mac::PropertyList::WriteASCII::_string( $_[0]->value ) }
+sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( '<integer> items', $_[2] ) }
 
 package Mac::PropertyList::real;
-sub _as_ascii { Mac::PropertyList::WriteASCII::_string( $_[0]->value ) }
+sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( '<real> items', $_[2] ) }
 
 package Mac::PropertyList::true;
-sub _as_ascii { '1' }
+sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( '<true> items', $_[2] ) }
 
 package Mac::PropertyList::false;
-sub _as_ascii { '0' }
+sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( '<false> items', $_[2] ) }
 
 package Mac::PropertyList::data;
 sub _as_ascii { Mac::PropertyList::WriteASCII::_data( $_[0]->value, $_[2] ) }
 
 package Mac::PropertyList::date;
-sub _as_ascii { Mac::PropertyList::WriteASCII::_date( $_[0]->value, $_[2] ) }
+sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( '<date> items', $_[2] ) }
 
 package Mac::PropertyList::uid;
-sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( 'a uid', $_[2] ) }
+sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( 'UID items', $_[2] ) }
 
 =head1 SOURCE AVAILABILITY
 

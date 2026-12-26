@@ -50,6 +50,10 @@ that data structure and get back the plist as XML (but not binary
 yet). If you want to change the structure inbetween that's your
 business. :)
 
+It croaks if a value is inside more than 512 arrays and dictionaries. That
+maximum depth is hard-coded, and mirrors B<plutil>. A property list that
+contains itself always goes past it.
+
 See L<Mac::PropertyList> for more details.
 
 =head2 Methods
@@ -162,8 +166,15 @@ sub _get_offset_table {
    	 	}
 	}
 
+# This mirrors plutil, which refuses a value inside more arrays and
+# dictionaries than this.
+my $MaxDepth = 512;
+
 sub _read_object_at_offset {
 	my( $self, $offset ) = @_;
+
+	local $self->{depth} = defined $self->{depth} ? $self->{depth} + 1 : 0;
+	croak "Too many nested arrays or dictionaries (the maximum depth is $MaxDepth)" if $self->{depth} > $MaxDepth;
 
     seek $self->_fh, ${ $self->_offsets }[$offset], SEEK_SET;
 
@@ -379,6 +390,7 @@ sub _read_object {
 
 	my $sub = $type_readers->{ $type };
 	my $result = eval { $sub->( $self, $length ) };
+	die $@ if $@ and $self->{depth}; # only the outermost one adds our caller
 	croak "$@" if $@;
 
     return $result;

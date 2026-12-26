@@ -1,8 +1,8 @@
 # Mac::PropertyList
 
 A Perl module that reads and writes Mac property lists (plists) as
-objects. It reads and writes XML, binary, and old-style ASCII. It does
-not handle JSON. It runs anywhere, not just on macOS.
+objects. It reads and writes XML, binary, old-style ASCII, and JSON. It
+runs anywhere, not just on macOS.
 
 This file is in the repo but not in the distribution. `MANIFEST.SKIP`
 leaves it out.
@@ -11,12 +11,12 @@ leaves it out.
 
 * `lib/Mac/PropertyList.pm` has the XML reader and writer, the functions
   people import, and the classes for each plist type.
-* `lib/Mac/PropertyList/ReadBinary.pm` and `ReadASCII.pm` are loaded by
-  `parse_plist` when the text looks like that format.
-* `lib/Mac/PropertyList/WriteBinary.pm` (by Wim Lewis) and
-  `WriteASCII.pm` each have an `as_string` function. They add methods to
-  the type classes in the main module.
-* `$VERSION` is in all five modules and should be the same.
+* `lib/Mac/PropertyList/ReadBinary.pm`, `ReadASCII.pm`, and `ReadJSON.pm`
+  are loaded by `parse_plist` when the text looks like that format.
+* `lib/Mac/PropertyList/WriteBinary.pm` (by Wim Lewis), `WriteASCII.pm`,
+  and `WriteJSON.pm` each have an `as_string` function. They add methods
+  to the type classes in the main module.
+* `$VERSION` is in all seven modules and should be the same.
 * `plists/` has the test fixtures. In `plists/ascii`, each `.xml` file is
   what Apple's `plutil` made from the `.plist` next to it, and `accept` or
   `reject` in the name is what `plutil` did.
@@ -40,8 +40,13 @@ an old perl.
 
 * XML output matches `plutil -convert xml1` byte for byte. It escapes only
   `<`, `>`, and `&`. `t/write_apple_xml.t` checks this.
+* The XML reader accepts and refuses what `plutil` does, with two
+  exceptions. It turns named HTML entities into their characters, and it
+  uses text that isn't valid UTF-8 as it is. `t/read_xml.t` checks this.
 * `plist_as_string` and the `create_from_*` functions return UTF-8 bytes.
 * ReadASCII follows Apple's parser, except for two inputs that look like
   bugs in it. `t/read_ascii.t` names them.
-* `WriteASCII::as_string` warns and returns nothing if it can't write
-  something. It never returns part of a plist.
+* ReadJSON accepts and rejects what `plutil` does. WriteJSON writes what
+  `plutil -convert json` does, but with sorted keys.
+* `as_string` in WriteASCII and WriteJSON warns and returns nothing if it
+  can't write something. It never returns part of a plist.

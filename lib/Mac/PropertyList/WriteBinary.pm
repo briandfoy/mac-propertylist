@@ -4,6 +4,7 @@ package Mac::PropertyList::WriteBinary;
 use strict;
 use warnings;
 
+use Carp                ();
 use Encode              ();
 use Mac::PropertyList   ();
 use Math::BigInt;
@@ -65,6 +66,14 @@ output. Although the bplist format can represent circular data
 structures, they cannot be written by this module (they will be
 detected and result in an error — they wouldn't be read correctly by
 CoreFoundation anyway, so you aren't missing much).
+
+If the structure contains anything else, C<as_string> dies with a message
+that says what it is and where it found it:
+
+    WriteBinary: Cannot serialize type 'CODE' at {dogs}[0]{bark} at script.pl line 7.
+
+Integers have to fit in 64 signed bits, from -9223372036854775808 to
+9223372036854775807. Any other integer is an error too.
 
 =head1 BUGS
 
@@ -194,12 +203,12 @@ sub _assign_id {
 
     if($tp eq 'ARRAY') {
         $fragment = _counted_header(tagArray, scalar @$value);
-        @objrefs = map { $context->_assign_id($_) } @$value;
+        @objrefs = $context->_assign_elements(@$value);
     } elsif($tp eq 'HASH') {
         my(@ks) = sort (CORE::keys %$value);
         $fragment = _counted_header(tagDict, scalar @ks);
         @objrefs = ( ( map { $context->_assign_id($_) } @ks ),
-                     ( map { $context->_assign_id($value->{$_}) } @ks ) );
+                     $context->_assign_values($value, @ks) );
     } elsif(UNIVERSAL::can($tp, '_as_bplist_fragment')) {
         ($fragment, @objrefs) = $value->_as_bplist_fragment($context);
     } else {
@@ -221,6 +230,30 @@ sub _assign_id {
     return $thisid;
 }
 
+# Assign ids to the elements of an array or the values of a dictionary.
+# $context->{path} is where we are in the structure, for error messages.
+sub _assign_elements {
+    my($context, @items) = @_;
+    push @{ $context->{path} }, '';
+    my @ids = map {
+        $context->{path}[-1] = "[$_]";
+        $context->_assign_id($items[$_]);
+    } 0 .. $#items;
+    pop @{ $context->{path} };
+    return @ids;
+}
+
+sub _assign_values {
+    my($context, $hash, @ks) = @_;
+    push @{ $context->{path} }, '';
+    my @ids = map {
+        $context->{path}[-1] = "{$_}";
+        $context->_assign_id($hash->{$_});
+    } @ks;
+    pop @{ $context->{path} };
+    return @ids;
+}
+
 sub _create_fragments {
     my ($value) = @_;
 
@@ -233,10 +266,17 @@ sub _create_fragments {
         refs => { },       # Maps stringified refs to object IDs
         fragments => { },  # Maps object IDs to bplist fragments, except object lists
         objrefs => { },    # Maps object IDs to objref lists
+        path => [ ],       # Where we are in the structure
     });
 
     # Traverse the data structure, and remember the id of the root object
-    $ctxt->{rootid} = $ctxt->_assign_id($value);
+    $ctxt->{rootid} = eval { $ctxt->_assign_id($value) };
+    unless (defined $ctxt->{rootid}) {
+        my $error = $@;
+        $error =~ s/(?: at \S.* line \d+\.)?\n.*\z//s;
+        my $where = join('', @{ $ctxt->{path} }) || 'the top level';
+        Carp::croak("WriteBinary: $error at $where");
+    }
 
     # Figure out how many bytes to use to represent an object id.
     my ($objref_pack);
@@ -345,7 +385,7 @@ package Mac::PropertyList::array;
 
 sub _as_bplist_fragment {
     my($context, @items) = ( $_[1], $_[0]->value );
-    @items = map { $context->_assign_id($_) } @items;
+    @items = $context->_assign_elements(@items);
 
     return ( Mac::PropertyList::WriteBinary::_counted_header(Mac::PropertyList::WriteBinary::tagArray, scalar @items),
              @items );
@@ -360,7 +400,7 @@ sub _as_bplist_fragment {
 
     return ( Mac::PropertyList::WriteBinary::_counted_header(Mac::PropertyList::WriteBinary::tagDict, scalar @keys),
              ( map { $context->_assign_id($_) } @keys ),
-             ( map { $context->_assign_id($value->{$_}) } @keys ));
+             $context->_assign_values($value, @keys) );
 
 }
 
@@ -408,6 +448,14 @@ use constant tagInteger => 0x10;
 
 sub _as_bplist_fragment {
     my($value) = $_[0]->value;
+
+    # Only check numbers near the limits exactly, because it's slow.
+    if (abs($value) >= 2**62) {
+        my $exact = Math::BigInt->new("$value");
+        die "Integer $value doesn't fit in 64 signed bits\n"
+            if $exact->bcmp('9223372036854775807') > 0
+            || $exact->bcmp('-9223372036854775808') < 0;
+    }
 
     # Per comments in CFBinaryPList.c, only 8-byte integers (and
     # 16-byte integers, if they're supported, which they're not) are

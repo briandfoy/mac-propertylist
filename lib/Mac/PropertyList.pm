@@ -81,7 +81,8 @@ Mac::PropertyList - work with Mac plists at a low level
 
 This module is a low-level interface to the Mac OS X Property List
 (plist) format in XML or binary, and it can also read the old-style
-ASCII format (see L<Mac::PropertyList::ReadASCII>). You probably shouldn't use
+ASCII format (see L<Mac::PropertyList::ReadASCII>) and the JSON format
+(see L<Mac::PropertyList::ReadJSON>). You probably shouldn't use
 this in applications–build interfaces on top of this so you don't have
 to put all the heinous multi-level object stuff where people have to
 look at it.
@@ -93,13 +94,10 @@ change the structure inbetween that's your business. :)
 You don't need to be on Mac OS X to use this. It simply parses and
 manipulates a text format that Mac OS X uses.
 
-If you need to work with the newer JSON format, you can use the
-B<plutil> tool that comes with MacOS X:
-
-	% plutil -convert xml1 -o ExampleBinary.xml.plist ExampleBinary.plist
-
-Or, you can extend this module to handle those formats (and send a pull
-request).
+To write the JSON format, see L<Mac::PropertyList::WriteJSON>. Not every
+plist converts to JSON, because JSON has no way to write data, dates, or
+UIDs. That module's documentation lists what converts from each of the
+other formats.
 
 =head2 The Property List format
 
@@ -172,6 +170,53 @@ information or blessed objects.
 
 =back
 
+=head2 Converting between formats
+
+To convert a property list, read it and then write it in the other
+format. The parsing functions work out the format they are reading:
+
+	use Mac::PropertyList qw(parse_plist_file plist_as_string);
+
+	my $plist  = parse_plist_file( $filename );
+
+	my $xml    = plist_as_string( $plist );
+	my $binary = plist_as_string( $plist, 'binary' );
+	my $ascii  = plist_as_string( $plist, 'ascii' );
+	my $json   = plist_as_string( $plist, 'json' );
+
+What matters is the types in the property list, and not the format that it
+came from. Each format can hold these types:
+
+	Type           XML    Binary    ASCII    JSON
+	-----------    ---    ------    -----    ------
+	string         yes    yes       yes      yes
+	data           yes    yes       yes      no
+	array          yes    yes       yes      yes
+	dict           yes    yes       yes      yes
+	integer        yes    64-bit    no       64-bit
+	real           yes    yes       no       finite
+	true, false    yes    yes       no       yes
+	date           yes    yes       no       no
+	uid            yes    yes       no       no
+
+So, an ASCII property list always converts to XML or binary, and XML and
+binary convert to each other, as long as any integers going to binary fit
+in 64 signed bits. XML and binary convert to ASCII only if they have
+nothing but strings, data, arrays, and dictionaries.
+
+Any of them converts to JSON if it has no data, dates, or UIDs, and the
+top level is an array or a dictionary. JSON converts to XML or binary, but
+XML has no way to write a C<null>.
+
+The old-style ASCII format has no numbers, so C<76> in an ASCII property
+list is a string. It is still a string after you convert it.
+
+The writers don't turn one type into another to make it fit. If there is
+something they can't write, they tell you what it is and where it is in the
+property list. L<Mac::PropertyList::WriteASCII> and
+L<Mac::PropertyList::WriteJSON> warn and return nothing, and
+L<Mac::PropertyList::WriteBinary> dies.
+
 =cut
 
 my $Debug = $ENV{PLIST_DEBUG} || 0;
@@ -208,9 +253,36 @@ will be imported unless you ask for it.
 Parse the XML plist in TEXT and return the C<Mac::PropertyList>
 object.
 
-An XML plist is decoded from UTF-8 first, so its strings are Perl
-character strings. TEXT that already has characters past U+00FF, or
-that isn't valid UTF-8, is used as it is.
+An XML plist is decoded first, from the encoding in its declaration or
+from UTF-8, so its strings are Perl character strings. TEXT that already
+has characters past U+00FF, or that isn't valid UTF-8, is used as it is.
+
+This accepts and refuses the same XML as Apple's B<plutil>, except that
+it also accepts the named HTML entities, such as C<&eacute;>, and turns
+them into their characters. They are still characters, and not entities,
+if you write the property list again. The XML
+declaration, the DOCTYPE, and the C<plist> element are optional, but it
+croaks if it finds:
+
+=over 4
+
+=item * an integer that is empty, has anything after its digits, or
+doesn't fit in 64 bits
+
+=item * a real that isn't a number, C<nan>, or C<infinity>
+
+=item * a date that isn't in the form C<2001-01-01T00:00:00Z>
+
+=item * an entity it doesn't know, or a C<&> that isn't part of one
+
+=item * an unknown element, or anything out of place between elements
+
+=back
+
+It also croaks if arrays and dictionaries are nested too deeply, in any
+format. The maximum depth is hard-coded at 512, which mirrors B<plutil>.
+In XML, that's 512 open elements, including the C<plist> but not empty
+ones such as C<< <array/> >>.
 
 =cut
 
@@ -220,19 +292,18 @@ sub parse_plist {
 	my $text = shift;
 
 	my $plist = do {
-		if( $text =~ /\A<\?xml/ ) { # XML plists
-			$text = _decode_utf8( $text );
-			$text =~ s/<!--(?:[\d\D]*?)-->//g;
-			# we can handle either 0.9 or 1.0
-			$text =~ s|^<\?xml.*?>\s*<!DOC.*>\s*<plist.*?>\s*||;
-			$text =~ s|\s*</plist>\s*$||;
-
-			my $text_source = Mac::PropertyList::TextSource->new( $text );
-			read_next( $text_source );
+		if( defined( my $xml = _xml_text( $text ) ) ) { # XML plists
+			# Like plutil, ignore anything after the first value
+			read_next( Mac::PropertyList::TextSource->new( $xml ) );
 			}
 		elsif( $text =~ /\Abplist/ ) { # binary plist
 			require Mac::PropertyList::ReadBinary;
 			my $parser = Mac::PropertyList::ReadBinary->new( \$text );
+			$parser->plist;
+			}
+		elsif( _looks_like_json( $text ) ) { # JSON plist
+			require Mac::PropertyList::ReadJSON;
+			my $parser = Mac::PropertyList::ReadJSON->new( \$text );
 			$parser->plist;
 			}
 		elsif( _looks_like_ascii( $text ) ) { # old-style ASCII plist
@@ -244,6 +315,29 @@ sub parse_plist {
 			croak( "This doesn't look like a valid plist format!" );
 			}
 		};
+	}
+
+# A JSON plist starts with an array, or with an object whose first key
+# has a colon after it. Neither can start an old-style ASCII plist. An
+# empty {} means the same thing in both, so it's left to the ASCII reader.
+# Without a byte-order mark, a NUL in the first two bytes means UTF-16.
+sub _looks_like_json {
+	my $text = shift;
+
+	my $encoding =
+		$text =~ /\A(?:\xFE\xFF|\x00[^\x00])/ ? 'UTF-16BE' :
+		$text =~ /\A(?:\xFF\xFE|[^\x00]\x00)/ ? 'UTF-16LE' :
+		                                        undef;
+	if( defined $encoding ) {
+		$text = eval { Encode::decode( $encoding, $text ) };
+		return unless defined $text;
+		}
+
+	return $text =~ m%
+		\A (?: \x{FEFF} | \xEF\xBB\xBF )?
+		\s*
+		(?: \[ | \{ \s* " [^"\\]*+ (?: \\. [^"\\]*+ )*+ " \s* : )
+		%xs;
 	}
 
 # An old-style ASCII plist has a UTF-16 byte-order mark, or starts with
@@ -258,6 +352,59 @@ sub _looks_like_ascii {
 		(?: \s+ | //[^\n]* | /\*.*?\*/ )*
 		(?: [{("'] | <[\s0-9A-Fa-f]*> )
 		%xs;
+	}
+
+# These are the pieces of an XML plist. Between the elements there can be
+# whitespace, comments, and processing instructions. The text in an element
+# can have CDATA sections. The possessive quantifiers keep a comment or a
+# CDATA section from matching past its end.
+my $XML_space = qr/[ \t\r\n]/;
+my $XML_skip  = qr/(?: $XML_space++ | <!--.*?--> | <\?.*?\?> )*+/xs;
+my $XML_attr  = qr/(?: $XML_space [^>]* )?/x;
+my $XML_open  = qr/$XML_attr (?<!\/) >/x;
+my $XML_empty = qr/$XML_attr \/>/x;
+my $XML_chars = qr/[^<]*+ (?: <!\[CDATA\[ .*? \]\]> [^<]*+ )*+/xs;
+
+# If this looks like an XML plist, return its characters without the
+# byte-order mark and DOCTYPE. The hex data in an old-style ASCII plist
+# can't look like one of these elements.
+sub _xml_text {
+	my $text = shift;
+
+	my $is_utf16 = $text =~ /\A(?:\xFE\xFF|\xFF\xFE)/;
+	if( $is_utf16 ) {
+		$text = eval {
+			Encode::decode( 'UTF-16', $text, Encode::FB_CROAK | Encode::LEAVE_SRC )
+			};
+		return unless defined $text;
+		}
+
+	return unless $text =~ m{
+		\A (?: \xEF\xBB\xBF | \x{FEFF} )? $XML_space*
+		< (?: [?!] | (?:plist|dict|array|string|key|integer|real|date|data|true|false)\b )
+		}x;
+
+	my( $encoding ) = $text =~ m{
+		\A $XML_space* <\?xml [^>]*? $XML_space encoding \s* = \s* ["'] ([^"']*)
+		}x;
+
+	if( ! $is_utf16 and defined $encoding and $encoding !~ /\AUTF-?8\z/i and $text !~ /[^\x00-\xFF]/ ) {
+		# plutil reads ASCII as if it were Latin-1
+		$encoding = 'ISO-8859-1' if $encoding =~ /\A(?:US-)?ASCII\z/i;
+		croak( "Unknown encoding [$encoding] in the XML plist" )
+			if $encoding !~ /\A[A-Za-z][A-Za-z0-9._:-]*\z/
+				or $encoding =~ /\AUTF-?16/i
+				or ! Encode::find_encoding( $encoding );
+		$text = Encode::decode( $encoding, $text );
+		}
+	elsif( ! $is_utf16 ) {
+		$text = _decode_utf8( $text );
+		}
+
+	$text =~ s/\A\x{FEFF}//;
+	1 while $text =~ s/\A $XML_skip <!DOCTYPE [^>\[]* >//x;
+
+	return $text;
 	}
 
 # The XML reader works on characters. Decode the text as UTF-8 unless
@@ -458,12 +605,110 @@ Reads a certain sort of property list data
 
 =cut
 
-sub read_string  { Mac::PropertyList::string ->new( XML::Entities::decode( 'all', $_[0] ) )  }
-sub read_integer { Mac::PropertyList::integer->new( $_[0] )  }
-sub read_date    { Mac::PropertyList::date   ->new( $_[0] )  }
-sub read_real    { Mac::PropertyList::real   ->new( $_[0] )  }
+sub read_string  { Mac::PropertyList::string ->new( _decode_xml_chars( $_[0] ) )  }
 sub read_true    { Mac::PropertyList::true   ->new           }
 sub read_false   { Mac::PropertyList::false  ->new           }
+
+# Like plutil, make the integer decimal, without a plus or leading zeros.
+sub read_integer {
+	my $text = shift;
+
+	return Mac::PropertyList::integer->new( $text )
+		if $text =~ /\A(?:0|-?[1-9][0-9]{0,17})\z/;
+
+	if( $text =~ /\A[\x09-\x0D ]*([+-]?)[\x09-\x0D ]*(0[xX][0-9A-Fa-f]+|[0-9]+)\z/ ) {
+		my( $sign, $digits ) = ( $1, $2 );
+
+		require Math::BigInt;
+		my $integer = Math::BigInt->new( lc $digits ); # old versions need 0x and not 0X
+		$integer->bneg if $sign eq '-';
+
+		return Mac::PropertyList::integer->new( $integer->bstr )
+			if $integer->bcmp( Math::BigInt->new( '-9223372036854775808' ) ) >= 0
+				and $integer->bcmp( Math::BigInt->new( '18446744073709551615' ) ) <= 0;
+		}
+
+	croak( "Invalid integer [$text] in the XML plist" );
+	}
+
+sub read_real {
+	my $text = _decode_xml_chars( $_[0] );
+
+	return Mac::PropertyList::real->new( $1 )
+		if $text =~ /\A[\x09-\x0D ]*([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\z/
+			or $text =~ /\A(nan|[+-]?inf(?:inity)?)\z/i;
+
+	croak( "Invalid real [$text] in the XML plist" );
+	}
+
+sub read_date {
+	my $text = shift;
+
+	return Mac::PropertyList::date->new( $text )
+		if $text =~ /\A-?[0-9]+-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/;
+
+	croak( "Invalid date [$text] in the XML plist" );
+	}
+
+my %XML_entities = ( amp => '&', lt => '<', gt => '>', quot => '"', apos => "'" );
+
+# XML has only the five entities above, but people use the ones from HTML
+# anyway. Each of these modules has names that the other doesn't, and some
+# of their keys end in a semicolon.
+sub _entity_chars {
+	my $name = shift;
+	return $XML_entities{$name} if exists $XML_entities{$name};
+
+	require XML::Entities::Data;
+	state $names = XML::Entities::Data::all();
+	foreach my $hash ( \%HTML::Entities::entity2char, $names ) {
+		foreach my $key ( $name, "$name;" ) {
+			return $hash->{$key} if defined $hash->{$key};
+			}
+		}
+
+	croak( "Unknown entity [&$name;] in the XML plist" );
+	}
+
+# Decode the entities and CDATA sections in the text of an element.
+sub _decode_xml_chars {
+	my $text = shift;
+	return $text unless $text =~ /[&<]/;
+
+	my $string = '';
+	pos( $text ) = 0;
+	while( pos( $text ) < length $text ) {
+		if(    $text =~ /\G([^&<]+)/gc )                  { $string .= $1 }
+		elsif( $text =~ /\G<!\[CDATA\[(.*?)\]\]>/gcs )    { $string .= $1 }
+		elsif( $text =~ /\G&([A-Za-z][A-Za-z0-9.]*);/gc ) { $string .= _entity_chars( $1 ) }
+		elsif( $text =~ /\G&#(?:x([0-9A-Fa-f]{0,8})|([0-9]{0,8}));/gc ) {
+			my $code = defined $1 ? hex "0$1" : "0$2" + 0;
+			croak( "Invalid character number in the XML plist" )
+				if $code > 0x10FFFF or ( $code >= 0xD800 and $code <= 0xDFFF );
+			no warnings;
+			$string .= chr $code;
+			}
+		else {
+			my( $bad ) = $text =~ /\G(.{1,20})/s;
+			croak( "Invalid text [$bad] in the XML plist" );
+			}
+		}
+
+	return $string;
+	}
+
+# Get the text from the next tag on, without the whitespace, comments, and
+# processing instructions before it. It's empty at the end of the source.
+sub _next_tag {
+	my $source = shift;
+
+	my $text = '';
+	while( 1 ) {
+		$text =~ s/\A$XML_skip//;
+		return $text if $text =~ /\A(?:[^<]|<[^?!][^>]*>)/ or $source->eof;
+		$text .= $source->get_line;
+		}
+	}
 
 =item read_next
 
@@ -471,45 +716,75 @@ Read the next data item
 
 =cut
 
+# How many elements are open. The maximum mirrors plutil, which counts the
+# <plist>, but not an empty element such as <array/>.
+our $XML_depth = 0;
+my $MaxDepth   = 512;
+
 sub read_next {
 	my $source = shift;
 
-	local $_ = '';
+	local $_ = _next_tag( $source );
 	my $value;
 
 	while( not defined $value ) {
-		croak "Couldn't read anything!" if $source->eof;
-		$_ .= $source->get_line;
-		# Whitespace in a <string> is part of its value, so keep it.
-		if( s[^\s* <string> (.*?) </string> ][]sx ) {
-			$value = $Readers{'string'}->( $1 );
+		# Whitespace in a <string> is part of its value, so keep it. A <key>
+		# that isn't in a <dict> is a string too.
+		if( s{\A <(string|key|real) $XML_open ($XML_chars) </\1 $XML_space* > }{}x ) {
+			my( $type, $text ) = ( $1, $2 );
+			$value = $Readers{ $type eq 'key' ? 'string' : $type }->( $text );
 			}
-		elsif( s[^\s* < (date|real|integer|data) > \s*(.*?)\s* </\1> ][]sx ) {
-			$value = $Readers{$1}->( $2 );
+		elsif( s{\A <(date|integer|data) $XML_open ([^<]*) </\1 $XML_space* > }{}x ) {
+			my( $type, $text ) = ( $1, $2 );
+			$value = $Readers{$type}->( $text );
 			}
-		elsif( s[^\s* < string / > ][]x ){
+		elsif( s{\A <(?:string|key) $XML_empty }{}x ) {
 			$value = $Readers{'string'}->( '' );
 			}
-	    elsif( s[^\s* < (dict|array) > ][]x ) {
+		# these next two are some wierd cases i found in the iPhoto Prefs
+		elsif( s{\A <dict $XML_empty }{}x ) {
+			$value = Mac::PropertyList::dict->new();
+			}
+		elsif( s{\A <array $XML_empty }{}x ) {
+			$value = Mac::PropertyList::array->new();
+			}
+		elsif( s{\A <(true|false) (?: $XML_empty | $XML_open </\1 $XML_space* > ) }{}x ) {
+			my $type = $1;
+			$value = $Readers{$type}->();
+			}
+		elsif( s{\A <(dict|array|plist) $XML_open }{}x ) {
+			my $type = $1;
 			# We need to put back the unprocessed text if
 			# any because the <dict> and <array> readers
 			# need to see it.
-			$source->put_line( $_ ) if defined $_ && '' ne $_;
+			$source->put_line( $_ ) if '' ne $_;
 			$_ = '';
-			$value = $Readers{$1}->( $source );
+			local $XML_depth = $XML_depth + 1;
+			croak "Too many nested arrays or dictionaries (the maximum depth is $MaxDepth)"
+				if $XML_depth > $MaxDepth;
+			$value = $type eq 'plist' ? _read_plist( $source ) : $Readers{$type}->( $source );
 			}
-	    # these next two are some wierd cases i found in the iPhoto Prefs
-		elsif( s[^\s* < dict / > ][]x ) {
-			$value = Mac::PropertyList::dict->new();
-			}
-	    elsif( s[^\s* < array / > ][]x ) {
-			$value = Mac::PropertyList::array->new();
-			}
-	    elsif( s[^\s* < (true|false) /> ][]x ) {
-			$value = $Readers{$1}->();
+		else {
+			croak "Couldn't read anything!" if $source->eof;
+			$_ .= $source->get_line;
 			}
 		}
+
 	$source->put_line($_);
+	return $value;
+	}
+
+# The <plist> element has exactly one value.
+sub _read_plist {
+	my $source = shift;
+
+	my $value = read_next( $source );
+
+	my $text = _next_tag( $source );
+	$text =~ s{\A </plist $XML_space* > }{}x
+		or croak "Expected </plist> after the value!";
+	$source->put_line( $text );
+
 	return $value;
 	}
 
@@ -523,14 +798,17 @@ sub read_dict {
 	my $source = shift;
 
 	my %hash;
-	local $_ = $source->get_line;
-	while( not s|^\s*</dict>|| ) {
+	local $_ = _next_tag( $source );
+	while( not s{\A </dict $XML_space* > }{}x ) {
 		my $key;
 		while (not defined $key) {
-			if (s[^\s*<key>(.*?)</key>][]s) {
-				$key = HTML::Entities::decode($1);
+			if (s{\A <key $XML_open ($XML_chars) </key $XML_space* > }{}x) {
+				$key = _decode_xml_chars($1);
 				# Bring this back if you want this behavior:
 				# croak "Key is empty string!" if $key eq '';
+				}
+			elsif (s{\A <key $XML_empty }{}x) {
+				$key = '';
 				}
 			else {
 				croak "Could not read key!" if $source->eof;
@@ -540,17 +818,28 @@ sub read_dict {
 
 		$source->put_line( $_ );
 		$hash{ $key } = read_next( $source );
-		$_ = $source->get_line;
+		$_ = _next_tag( $source );
 		}
 
 	$source->put_line( $_ );
-	if ( 1 == keys %hash && exists $hash{'CF$UID'} ) {
+	if ( 1 == keys %hash && exists $hash{'CF$UID'}
+		&& $hash{'CF$UID'}->type =~ /\A(?:integer|real)\z/ ) {
 	    # This is how plutil represents a UID in XML.
-	    return Mac::PropertyList::uid->integer( $hash{'CF$UID'}->value );
+	    return Mac::PropertyList::uid->integer( _uint32( $hash{'CF$UID'}->value ) );
 	    }
 	else {
 	    return Mac::PropertyList::dict->new( \%hash );
 	    }
+	}
+
+# Apple keeps a UID in 32 bits and drops the rest.
+sub _uint32 {
+	my $number = shift;
+	return 0 if $number =~ /[in]/i; # infinity or nan
+	$number = sprintf '%.0f', int $number unless $number =~ /\A-?[0-9]+\z/;
+
+	require Math::BigInt;
+	return Math::BigInt->new( $number )->bmod( 4294967296 )->numify;
 	}
 
 =item read_array
@@ -564,11 +853,11 @@ sub read_array {
 
 	my @array = ();
 
-	local $_ = $source->get_line;
-	while( not s|^\s*</array>|| ) {
+	local $_ = _next_tag( $source );
+	while( not s{\A </array $XML_space* > }{}x ) {
 		$source->put_line( $_ );
 		push @array, read_next( $source );
-		$_ = $source->get_line;
+		$_ = _next_tag( $source );
 		}
 
 	$source->put_line( $_ );
@@ -617,18 +906,53 @@ sub XML_foot () {
 XML
 	}
 
-=item plist_as_string
+=item plist_as_string( PLIST [, FORMAT ] )
 
-Return the plist data structure as XML in the Mac Property List format,
-encoded as UTF-8. Like Apple's B<plutil>, it escapes only C<< < >>,
-C<< > >>, and C<&>, writes empty arrays and dictionaries as
+Return the plist data structure as a string of bytes in FORMAT, which is
+C<xml>, C<binary>, C<ascii>, or C<json>, in any case. Without a FORMAT,
+it's C<xml>. This croaks if it doesn't know the FORMAT.
+
+The XML is encoded as UTF-8. Like Apple's B<plutil>, it escapes only
+C<< < >>, C<< > >>, and C<&>, writes empty arrays and dictionaries as
 C<< <array/> >> and C<< <dict/> >>, and wraps base64 data the same
 way. The C<create_from_*> functions also return UTF-8.
 
+Also like B<plutil>, it writes control characters in strings and keys as
+they are. XML 1.0 has no way to represent any of them except tab, newline,
+and carriage return, so a property list with one of the others isn't
+well-formed XML. This module and B<plutil> can still read it, but strict
+XML parsers refuse it. If something else has to read your XML, remove
+those characters first.
+
+The other formats come from the C<as_string> function in
+L<Mac::PropertyList::WriteBinary>, L<Mac::PropertyList::WriteASCII>, or
+L<Mac::PropertyList::WriteJSON>. See L</Converting between formats> for
+what each one does with something it can't write.
+
 =cut
 
+my %Writers = (
+	ascii  => 'Mac::PropertyList::WriteASCII',
+	binary => 'Mac::PropertyList::WriteBinary',
+	json   => 'Mac::PropertyList::WriteJSON',
+	);
+
 sub plist_as_string {
-	my $object = CORE::shift;
+	my( $object, $format ) = @_;
+	$format = lc( $format // 'xml' );
+
+	if( my $class = $Writers{$format} ) {
+		eval "require $class; 1" or die $@;
+		# goto makes the writer's warnings give our caller's line
+		@_ = ( $object );
+		goto &{ $class->can( 'as_string' ) };
+		}
+
+	croak( "Unknown plist format [$format]: use ascii, binary, json, or xml" )
+		unless $format eq 'xml';
+
+	croak( 'undefined (null) values cannot be represented in XML' )
+		unless defined $object;
 
 	my $string = XML_head();
 
@@ -688,6 +1012,7 @@ sub get_line {
 
 	local $_ = '';
 	while (defined $_ && /^[\r\n\s]*$/) {
+		last if $self->eof;
 		if( @{$self->{buffer}} ) {
 			$_ .= shift @{$self->{buffer}};
 			}
@@ -774,6 +1099,16 @@ sub new {
 	$class->SUPER::new( $empty );
 	}
 
+# Make errors give the line that called plist_as_string.
+our @CARP_NOT = qw(Mac::PropertyList Mac::PropertyList::Item);
+
+sub _write_element {
+	my( $self, $element, $depth ) = @_;
+	Carp::croak( 'undefined (null) values cannot be represented in XML' )
+		unless defined $element;
+	return $element->write( $depth );
+	}
+
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 package Mac::PropertyList::array;
 use base qw(Mac::PropertyList::Container);
@@ -811,7 +1146,7 @@ sub write {
 	my $string = $self->write_open . "\n";
 
 	foreach my $element ( @$self ) {
-		$string .= $indent . $element->write( $depth + 1 ) . "\n";
+		$string .= $indent . $self->_write_element( $element, $depth + 1 ) . "\n";
 		}
 
 	$string .= ( "\t" x $depth ) . $self->write_close;
@@ -891,7 +1226,7 @@ sub write {
 		my $element = $self->{$key};
 
 		$string .= $indent . __PACKAGE__->write_key( $key ) . "\n";
-		$string .= $indent . $element->write( $depth + 1 ) . "\n";
+		$string .= $indent . $self->_write_element( $element, $depth + 1 ) . "\n";
 		}
 
 	$string .= ( "\t" x $depth ) . $self->write_close;
@@ -1017,6 +1352,9 @@ use base qw(Mac::PropertyList::Scalar);
 
 # XXX need to do some fancy unicode checking here
 
+# Only binary plists have this type. In XML it's a string.
+sub write { Mac::PropertyList::string->new( $_[0]->value )->write }
+
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 package Mac::PropertyList::data;
 use base qw(Mac::PropertyList::Scalar);
@@ -1109,6 +1447,8 @@ it under the terms of the Artistic License 2.0.
 =head1 SEE ALSO
 
 http://www.apple.com/DTDs/PropertyList-1.0.dtd
+
+https://daringfireball.net/misc/2026/09/PropertyLists.pdf
 
 =cut
 

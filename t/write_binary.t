@@ -262,7 +262,36 @@ is($val, $expect, 'more complex structure') || diag Dumper([$val, $expect]);
 eval {
     $val = as_string( [ sub { 32; } ] );
 };
-isnt($@, '', "writing a subroutine reference should fail");
+like($@, qr/\AWriteBinary: Cannot serialize type 'CODE' at \[0\] at \Q$0\E line \d+\.?$/,
+    "writing a subroutine reference should fail, and say where");
+
+{
+    my $nested = Mac::PropertyList::dict->new({
+        'ok'  => [ &ints(1), { 'fine' => 'x' } ],
+        'pod' => Mac::PropertyList::array->new([ 'a', { 'b' => \'c' } ]),
+    });
+    eval { $val = as_string($nested); };
+    like($@, qr/Cannot serialize type 'SCALAR' at \{pod\}\[1\]\{b\} at /,
+        "the error gives the path to the value");
+
+    eval { $val = as_string( sub { 32; } ); };
+    like($@, qr/Cannot serialize type 'CODE' at the top level at /,
+        "the error says when it is the top-level value");
+
+    eval { $val = as_string({ 'when' => Mac::PropertyList::date->new('yesterday') }); };
+    like($@, qr/Invalid plist date 'yesterday' at \{when\} at \Q$0\E line \d+\.?$/,
+        "a bad date gives the path too");
+}
+
+# The largest and smallest integers that fit are tested above.
+foreach my $integer ( qw( 9223372036854775808 18446744073709551615
+    18446744073709551616 -9223372036854775809 -18446744073709551616 ),
+    Math::BigInt->new('9223372036854775808'), 1e20 ) {
+    $val = eval { as_string([ Mac::PropertyList::integer->new($integer) ]) };
+    is($val, undef, "$integer is not written");
+    like($@, qr/\AWriteBinary: Integer \Q$integer\E doesn't fit in 64 signed bits at \[0\] at /,
+        "$integer doesn't fit in 64 signed bits");
+}
 
 {
     my($d1) = { 'A' => 'aye', 'B' => 'bee' };
@@ -270,7 +299,7 @@ isnt($@, '', "writing a subroutine reference should fail");
     $d1->{B} = $d2;
 
     eval { $val = as_string($d1); };
-    like($@, qr/Recursive/, "recursive data structure should fail");
+    like($@, qr/Recursive data structure at \{B\}\{B\} at /, "recursive data structure should fail");
 }
 
 done_testing();

@@ -58,7 +58,7 @@ my %deliberately_rejected = map { $_ => 1 } qw(
 my @accept = grep { /-accept-/ && ! $deliberately_rejected{$_} } @plists;
 my @reject = ( ( grep { /-reject-/ } @plists ), sort keys %deliberately_rejected );
 
-is( scalar @accept, 39, 'found the fixtures to accept' );
+is( scalar @accept, 41, 'found the fixtures to accept' );
 is( scalar @reject, 21, 'found the fixtures to reject' );
 
 subtest 'accepted' => sub {
@@ -115,6 +115,26 @@ subtest 'sources' => sub {
 		my $plist = $class->new( $source )->plist;
 		is( $plist->value( 'user' ), 'wshakesp', 'read from ' . ( ref $source || 'filename' ) );
 		}
+	};
+
+subtest 'deep nesting' => sub {
+	my $depth = 256; # of each, and that's all that are allowed
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+	my $text  = '( b, { a = ' x $depth . 'x' . '; } )' x $depth;
+	my $plist = $class->new( \ $text )->plist;
+	is_deeply( \@warnings, [], 'no warnings' );
+
+	my $levels = 0;
+	while( $plist->type eq 'array' ) {
+		$plist = $plist->[1]{'a'};
+		$levels++;
+		}
+	is( $levels, $depth, 'reads every level' );
+	is( $plist->value, 'x', 'reads the innermost value' );
+
+	ok( ! eval { $class->new( \ ( '(' x $depth ) ); 1 }, 'unclosed arrays die' );
+	is_deeply( \@warnings, [], 'without warnings' );
 	};
 
 done_testing();
