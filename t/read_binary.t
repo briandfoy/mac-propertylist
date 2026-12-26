@@ -248,6 +248,56 @@ for my $index (0 .. $#want) {
     }
 }
 
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test the sizes of the references to other objects. Like plutil, read
+# any size except 0.
+{
+	# An array of two strings
+	my $bplist = sub {
+		my( $size ) = @_;
+		my @objects = (
+			"\xA2" . join( '', map { substr pack( 'x5 N', $_ ), 9 - $size } 1, 2 ),
+			"\x51x", "\x51y"
+			);
+		my( $string, @offsets ) = ( 'bplist00' );
+		foreach my $object ( @objects ) {
+			push @offsets, length $string;
+			$string .= $object;
+			}
+		return $string . pack( 'C*', @offsets )
+			. pack( 'x6 CC x4N x4N x4N', 1, $size, scalar @objects, 0, length $string );
+		};
+
+	# With the wrong references, this can recurse and perl warns about that.
+	local $SIG{__WARN__} = sub { warn @_ unless $_[0] =~ /\ADeep recursion/ };
+
+	foreach my $size ( 1 .. 9 ) {
+		my $plist = eval { $class->new( \ $bplist->( $size ) )->plist };
+		is_deeply( $plist && $plist->as_perl, [ qw(x y) ], "reads references of $size bytes" );
+		}
+
+	ok( ! eval { $class->new( \ $bplist->( 0 ) ); 1 }, 'refuses references of 0 bytes' );
+	like( $@, qr/\AThe object references have no size/, '... and says why' );
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test more than 65,535 objects, which need references of 4 bytes
+{
+	require Mac::PropertyList::WriteBinary;
+
+	# is_deeply is slow for big structures
+	my $array = [ 1 .. 70_000 ];
+	my $plist = $class->new( \ Mac::PropertyList::WriteBinary::as_string( $array ) )->plist;
+	is( $plist->count, scalar @$array, 'a big array has all of its elements' );
+	is( join( ',', @{ $plist->as_perl } ), join( ',', @$array ), '... with the right values' );
+
+	my %hash = map { ( "key$_" => "value$_" ) } 1 .. 35_000;
+	$plist = $class->new( \ Mac::PropertyList::WriteBinary::as_string( \%hash ) )->plist;
+	is( $plist->count, scalar keys %hash, 'a big dictionary has all of its keys' );
+	my $perl = $plist->as_perl;
+	is( scalar( grep { ( $perl->{$_} // '' ) ne $hash{$_} } keys %hash ), 0, '... with the right values' );
+}
+
 done_testing();
 
 sub bigint { return Math::BigInt->new( $_[0] ) };

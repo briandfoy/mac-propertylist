@@ -1,5 +1,45 @@
 Revision history for Perl module Mac::PropertyList
 
+1.701 Not Released
+	[These may affect your code]
+	* plist_as_string and the create_from_* functions now return UTF-8
+	bytes. If you print them to a filehandle that also encodes, you'll
+	encode them twice.
+	* The strings from an XML plist are now characters instead of bytes
+	* Whitespace around the text in an XML <string> is part of its value
+	* The XML is now the same as what plutil writes. Only <, >, and &
+	are escaped, and empty containers are <array/> and <dict/>.
+	* The XML reader now refuses what plutil refuses, such as bad integers,
+	reals, dates, and entities, or anything out of place
+	* parse_plist now accepts the ASCII and JSON plists that it used to
+	refuse
+	* Every reader refuses plists that are nested more than 512 levels
+	deep, like plutil
+	* WriteBinary dies if an integer doesn't fit in 64 signed bits. It
+	used to write a different number.
+	* Require Perl 5.10.1 and Encode 2.40
+
+	[New features]
+	* Read and write old-style ASCII plists with ReadASCII and WriteASCII
+	(GitHub #7)
+	* Read and write JSON plists with ReadJSON and WriteJSON
+	* plist_as_string takes an optional format: xml, binary, ascii, or json
+	* The XML reader accepts what plutil accepts, including CDATA, other
+	encodings, and plists without a DOCTYPE. It also turns named HTML
+	entities into their characters.
+	* The errors from WriteBinary say where the problem is
+	* examples/plist-convert.pl converts a plist to another format, and
+	examples/plist-check-ascii.pl checks ASCII plists
+
+	[Fixes]
+	* as_perl no longer dies on a boolean in an array, on a null, or on a
+	string that is the name of a class
+	* ReadBinary no longer returns the wrong data for a plist with more than
+	65,535 objects
+	* A binary plist that contains itself no longer recurses forever
+	* A truncated XML plist no longer puts parse_plist in an infinite loop
+	* The XML writer no longer writes <ustring>, which isn't a plist element
+
 1.608 2026-10-16T13:44:09Z
 	* the Math::BigInt stuff should work now
 

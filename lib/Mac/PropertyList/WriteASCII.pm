@@ -219,7 +219,7 @@ sub _as_ascii { Mac::PropertyList::WriteASCII::_refuse( 'UID items', $_[2] ) }
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
 

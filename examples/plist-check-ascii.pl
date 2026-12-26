@@ -33,7 +33,7 @@ L<Mac::PropertyList>, L<Mac::PropertyList::ReadASCII>
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
 

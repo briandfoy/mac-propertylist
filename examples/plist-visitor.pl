@@ -37,7 +37,7 @@ L<Mac::PropertyList>, L<JSON::Any>, L<Storable>
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
 

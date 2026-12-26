@@ -73,31 +73,27 @@ Mac::PropertyList - work with Mac plists at a low level
 	my $plist = create_from_hash(  \%hash  );
 	my $plist = create_from_array( \@array );
 
-	my $plist = Mac::PropertyList::dict->new( \%hash );
+	my $plist = Mac::PropertyList::dict->new( {
+		name => Mac::PropertyList::string->new( 'Snoopy' ),
+		} );
 
 	my $perl  = $plist->as_perl;
 
 =head1 DESCRIPTION
 
 This module is a low-level interface to the Mac OS X Property List
-(plist) format in XML or binary, and it can also read the old-style
-ASCII format (see L<Mac::PropertyList::ReadASCII>) and the JSON format
-(see L<Mac::PropertyList::ReadJSON>). You probably shouldn't use
-this in applications–build interfaces on top of this so you don't have
-to put all the heinous multi-level object stuff where people have to
-look at it.
+(plist) format. It reads and writes the XML, binary, old-style ASCII, and
+JSON formats. You probably shouldn't use this in applications–build
+interfaces on top of this so you don't have to put all the heinous
+multi-level object stuff where people have to look at it.
 
 You can parse a plist file and get back a data structure. You can take
-that data structure and get back the plist as XML. If you want to
-change the structure inbetween that's your business. :)
+that data structure and get back the plist in any of the formats that can
+hold what's in it (see L</Converting between formats>). If you want to
+change the structure in between that's your business. :)
 
 You don't need to be on Mac OS X to use this. It simply parses and
-manipulates a text format that Mac OS X uses.
-
-To write the JSON format, see L<Mac::PropertyList::WriteJSON>. Not every
-plist converts to JSON, because JSON has no way to write data, dates, or
-UIDs. That module's documentation lists what converts from each of the
-other formats.
+manipulates the formats that Mac OS X uses.
 
 =head2 The Property List format
 
@@ -109,11 +105,8 @@ to get the details.
 One big problem exists—its dict type uses a flat structure to list
 keys and values so that values are only associated with their keys by
 their position in the file rather than by the structure of the DTD.
-This problem is the major design hinderance in this module. A smart
+This problem is the major design hindrance in this module. A smart
 XML format would have made things much easier.
-
-If the parse_plist encounters an empty key tag in a dict structure
-(i.e. C<< <key></key> >> ) the function croaks.
 
 =head2 The Mac::PropertyList classes
 
@@ -129,6 +122,7 @@ C<Mac::PropertyList::dict> hold other objects.
 There are several types of objects:
 
 	Mac::PropertyList::string
+	Mac::PropertyList::ustring
 	Mac::PropertyList::data
 	Mac::PropertyList::real
 	Mac::PropertyList::integer
@@ -142,6 +136,9 @@ There are several types of objects:
 Note that the Xcode property list editor abstracts the C<true> and
 C<false> objects as just C<Boolean>. They are separate tags in the
 plist format though.
+
+A C<ustring> is a string from a binary plist that isn't all ASCII. The
+other formats don't have a separate type for that.
 
 =over 4
 
@@ -168,6 +165,72 @@ Turn the plist data structure, which is decorated with extra
 information, into a lean Perl data structure without the value type
 information or blessed objects. Booleans become the strings C<true> and
 C<false>, which are both true in Perl, and a C<null> is C<undef>.
+
+=item as_basic_data
+
+Like C<as_perl>, but the booleans inside an array or a dictionary are still
+objects. You can't call this on a boolean itself.
+
+=back
+
+Arrays and dictionaries also have these methods:
+
+=over 4
+
+=item count
+
+The number of elements in an array, or keys in a dictionary.
+
+=item values
+
+The values of the elements, without their types. This flattens any
+arrays and dictionaries that are directly inside this one.
+
+=back
+
+Dictionaries also have these methods:
+
+=over 4
+
+=item value( KEY )
+
+The value for KEY, or nothing if there is no such key.
+
+=item keys
+
+The keys, in no particular order.
+
+=item exists( KEY )
+
+True if there is a KEY.
+
+=item delete( KEY )
+
+Remove KEY, and return its object.
+
+=back
+
+Arrays also have these methods. There are C<push>, C<unshift>, and
+C<splice> methods too, but they don't do anything.
+
+=over 4
+
+=item shift
+
+=item pop
+
+Remove the first or last element, and return its object.
+
+=back
+
+UIDs also have this method:
+
+=over 4
+
+=item integer( [ NUMBER ] )
+
+The UID as a number. The C<value> is hexadecimal digits. With a NUMBER,
+change the UID, or make a new one if you call this on the class.
 
 =back
 
@@ -251,8 +314,9 @@ will be imported unless you ask for it.
 
 =item parse_plist( TEXT )
 
-Parse the XML plist in TEXT and return the C<Mac::PropertyList>
-object.
+Parse the plist in TEXT and return the C<Mac::PropertyList> object. It
+works out from the text whether the plist is XML, binary, old-style
+ASCII, or JSON, and croaks if it isn't valid.
 
 An XML plist is decoded first, from the encoding in its declaration or
 from UTF-8, so its strings are Perl character strings. TEXT that already
@@ -421,8 +485,8 @@ sub _decode_utf8 {
 
 =item parse_plist_fh( FILEHANDLE )
 
-Parse the XML plist from FILEHANDLE and return the C<Mac::PropertyList>
-data structure. Returns false if the arguments is not a reference.
+Parse the plist from FILEHANDLE, in any of the formats, and return the
+C<Mac::PropertyList> data structure.
 
 You can do this in a couple of ways. You can open the file with a
 lexical filehandle (since Perl 5.6).
@@ -431,7 +495,7 @@ lexical filehandle (since Perl 5.6).
 	parse_plist_fh( $fh );
 
 Or, you can use a bareword filehandle and pass a reference to its
-typeglob. I don't recommmend this unless you are using an older
+typeglob. I don't recommend this unless you are using an older
 Perl.
 
 	open FILE, $file or die "...";
@@ -449,8 +513,8 @@ sub parse_plist_fh {
 
 =item parse_plist_file( FILE_PATH )
 
-Parse the XML plist in FILE_PATH and return the C<Mac::PropertyList>
-data structure. Returns false if the file does not exist.
+Parse the plist in FILE_PATH, in any of the formats, and return the
+C<Mac::PropertyList> data structure. It croaks if the file does not exist.
 
 Alternately, you can pass a filehandle reference, but that just
 calls C<parse_plist_fh> for you.
@@ -1407,7 +1471,7 @@ use base qw(Mac::PropertyList::Boolean);
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
 
@@ -1419,7 +1483,7 @@ help figuring out the recursion for nested structures.
 Mike Ciul provided some classes for the different input modes, and
 these allow us to optimize the parsing code for each of those.
 
-Ricardo Signes added the C<as_basic_types()> methods so you can dump
+Ricardo Signes added the C<as_basic_data()> methods so you can dump
 all the plist junk and just play with the data.
 
 =head1 TO DO
@@ -1447,6 +1511,10 @@ This program is free software; you can redistribute it and/or modify
 it under the terms of the Artistic License 2.0.
 
 =head1 SEE ALSO
+
+L<Mac::PropertyList::ReadASCII>, L<Mac::PropertyList::ReadBinary>,
+L<Mac::PropertyList::ReadJSON>, L<Mac::PropertyList::WriteASCII>,
+L<Mac::PropertyList::WriteBinary>, L<Mac::PropertyList::WriteJSON>
 
 http://www.apple.com/DTDs/PropertyList-1.0.dtd
 

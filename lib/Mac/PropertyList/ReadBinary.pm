@@ -33,7 +33,7 @@ Mac::PropertyList::ReadBinary - read binary property list files
 	my $plist = $parser->plist;
 
 	# use indirectly, automatically selects right reader
-	use Mac::PropertyList;
+	use Mac::PropertyList qw(parse_plist_file);
 
 	my $plist = parse_plist_file( $file );
 
@@ -46,9 +46,9 @@ put all the heinous multi-level object stuff where people have to look
 at it.
 
 You can parse a plist file and get back a data structure. You can take
-that data structure and get back the plist as XML (but not binary
-yet). If you want to change the structure inbetween that's your
-business. :)
+that data structure and write it as XML with L<Mac::PropertyList>, or as
+binary with L<Mac::PropertyList::WriteBinary>. If you want to change the
+structure in between that's your business. :)
 
 It croaks if a value is inside more than 512 arrays and dictionaries. That
 maximum depth is hard-coded, and mirrors B<plutil>. A property list that
@@ -179,6 +179,22 @@ sub _read_object_at_offset {
     seek $self->_fh, ${ $self->_offsets }[$offset], SEEK_SET;
 
     $self->_read_object;
+	}
+
+# Read the references to the objects in an array or dictionary. There are
+# 4 bytes in each one if the plist has more than 65,535 objects. Like
+# plutil, read the odd sizes too.
+sub _read_object_refs {
+	my( $self, $count ) = @_;
+
+	my $size = $self->_object_ref_size
+		or croak "The object references have no size";
+
+	read $self->_fh, ( my $buffer ), $count * $size;
+
+	my $format = { 1 => 'C*', 2 => 'n*', 4 => 'N*' }->{$size};
+	return unpack $format, $buffer if defined $format;
+	return map { hex } unpack "(H@{[ 2 * $size ]})*", $buffer;
 	}
 
 # # # # # # # # # # # # # #
@@ -330,13 +346,7 @@ my $type_readers = {
 	a => sub { # array
 		my( $self, $elements ) = @_;
 
-		my @objects = do {
-			my $buffer;
-			read $self->_fh, $buffer, $elements * $self->_object_ref_size;
-			unpack(
-				($self->_object_ref_size == 1 ? "C*" : "n*"), $buffer
-				);
-			};
+		my @objects = $self->_read_object_refs( $elements );
 
 		my @array =
 			map { $self->_read_object_at_offset( $objects[$_] ) }
@@ -348,22 +358,8 @@ my $type_readers = {
 	d => sub { # dictionary
 		my( $self, $length ) = @_;
 
-		my @key_indices = do {
-			my $buffer;
-			my $s = $self->_object_ref_size;
-			read $self->_fh, $buffer, $length * $self->_object_ref_size;
-			unpack(
-				($self->_object_ref_size == 1 ? "C*" : "n*"), $buffer
-				);
-			};
-
-		my @objects = do {
-			my $buffer;
-			read $self->_fh, $buffer, $length * $self->_object_ref_size;
-			unpack(
-				($self->_object_ref_size == 1 ? "C*" : "n*"), $buffer
-				);
-			};
+		my @key_indices = $self->_read_object_refs( $length );
+		my @objects     = $self->_read_object_refs( $length );
 
 		my %dict = map {
 			my $key   = $self->_read_object_at_offset($key_indices[$_])->value;
@@ -404,15 +400,13 @@ sub _read_object {
 
 Some of the ideas are cribbed from CFBinaryPList.c
 
-	http://opensource.apple.com/source/CF/CF-550/CFBinaryPList.c
+	https://github.com/apple-oss-distributions/CF
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
-
-=head1 CREDITS
 
 =head1 AUTHOR
 

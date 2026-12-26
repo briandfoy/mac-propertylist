@@ -77,15 +77,11 @@ Integers have to fit in 64 signed bits, from -9223372036854775808 to
 
 =head1 BUGS
 
-C<Mac::PropertyList::date> objects are not handled yet.
-
 Objects other than strings (and null) are not uniqued by value,
 only by reference equality. This may change in a future version.
 
 Perl's dictionary keys can only be strings, but a bplist's can be
 any scalar object.
-
-There is no way to write the C<UID> objects used by the keyed archiver.
 
 Perls that do not use IEEE-754 format internally for floating point
 numbers will produce incorrect output.
@@ -527,7 +523,7 @@ it under the same terms as Perl itself.
 L<Mac::PropertyList::ReadBinary> for the inverse operation.
 
 Apple's partial published CoreFoundation source code:
-L<http://opensource.apple.com/source/CF/>
+L<https://github.com/apple-oss-distributions/CF>
 
 =cut
 

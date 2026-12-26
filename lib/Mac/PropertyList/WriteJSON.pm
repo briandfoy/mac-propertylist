@@ -265,7 +265,7 @@ sub _as_json { Mac::PropertyList::WriteJSON::_refuse( 'UID items', $_[1] ) }
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
 

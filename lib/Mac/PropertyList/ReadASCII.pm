@@ -30,7 +30,7 @@ Mac::PropertyList::ReadASCII - read old-style ASCII property lists
 	my $plist = $parser->plist;
 
 	# use indirectly, automatically selects right reader
-	use Mac::PropertyList;
+	use Mac::PropertyList qw(parse_plist_file);
 
 	my $plist = parse_plist_file( $file );
 
@@ -368,7 +368,7 @@ Apple's description of the format, in "Old-Style ASCII Property Lists":
 
 =head1 SOURCE AVAILABILITY
 
-This project is in Github:
+This project is in GitHub:
 
 	https://github.com/briandfoy/mac-propertylist.git
 

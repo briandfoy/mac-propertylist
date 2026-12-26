@@ -43,6 +43,8 @@ an old perl.
 * The XML reader accepts and refuses what `plutil` does, with two
   exceptions. It turns named HTML entities into their characters, and it
   uses text that isn't valid UTF-8 as it is. `t/read_xml.t` checks this.
+* Every reader refuses plists nested more than 512 levels deep, as
+  `plutil` does. `t/nesting.t` checks how each format counts them.
 * `plist_as_string` and the `create_from_*` functions return UTF-8 bytes.
 * ReadASCII follows Apple's parser, except for two inputs that look like
   bugs in it. `t/read_ascii.t` names them.
