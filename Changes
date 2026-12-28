@@ -13,6 +13,9 @@ Revision history for Perl module Mac::PropertyList
 	reals, dates, and entities, or anything out of place
 	* parse_plist now accepts the ASCII and JSON plists that it used to
 	refuse
+	* create_from_array and create_from_hash now write nested arrays and
+	hashes. create_from_hash used to ignore them, and create_from_array
+	wrote them as ARRAY(0x...). Both ignore other references.
 	* Every reader refuses plists that are nested more than 512 levels
 	deep, like plutil
 	* WriteBinary dies if an integer doesn't fit in 128 signed bits. It
@@ -46,6 +49,7 @@ Revision history for Perl module Mac::PropertyList
 	* A truncated XML plist no longer puts parse_plist in an infinite loop
 	* The XML writer no longer writes <ustring>, which isn't a plist element
 	* The XML writer no longer adds tabs to the lines of a multi-line string
+	* create_from now works. It used to fail for every argument.
 	* Loading Mac::PropertyList no longer changes what encode_entities from
 	HTML::Entities does in the rest of the program
 	* The binary round trip test uses plutil only on macOS, because other

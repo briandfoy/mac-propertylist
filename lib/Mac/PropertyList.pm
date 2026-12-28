@@ -524,8 +524,9 @@ sub parse_plist_file {
 
 Create a plist dictionary from the hash reference.
 
-The values of the hash can only be simple scalars–not references.
-Reference values are silently ignored.
+The values of the hash can be simple scalars, which become strings, or
+references to arrays and hashes of the same sorts of values. Other
+references are silently ignored. This C<croak>s if the data contains itself.
 
 Returns a string representing the hash in the plist format.
 
@@ -539,32 +540,16 @@ sub create_from_hash {
 		return;
 		}
 
-	my $string = XML_head() . Mac::PropertyList::dict->write_open . "\n";
-
-	foreach my $key ( keys %$hash ) {
-		next if ref $hash->{$key};
-
-		my $bit   = Mac::PropertyList::dict->write_key( $key ) . "\n";
-		my $value = Mac::PropertyList::string->new( $hash->{$key} );
-
-		$bit  .= $value->write . "\n";
-
-		$bit =~ s/^/\t/gm;
-
-		$string .= $bit;
-		}
-
-	$string .= Mac::PropertyList::dict->write_close . "\n" . XML_foot();
-
-	return Encode::encode( 'UTF-8', $string );
+	return plist_as_string( _plist_from_perl( $hash ) );
 	}
 
 =item create_from_array( ARRAY_REF )
 
 Create a plist array from the array reference.
 
-The values of the array can only be simple scalars–not references.
-Reference values are silently ignored.
+The values of the array can be simple scalars, which become strings, or
+references to arrays and hashes of the same sorts of values. Other
+references are silently ignored. This C<croak>s if the data contains itself.
 
 Returns a string representing the array in the plist format.
 
@@ -578,20 +563,31 @@ sub create_from_array {
 		return;
 		}
 
-	my $string = XML_head() . Mac::PropertyList::array->write_open . "\n";
+	return plist_as_string( _plist_from_perl( $array ) );
+	}
 
-	foreach my $element ( @$array ) {
-		my $value = Mac::PropertyList::string->new( $element );
+# Copy plain Perl data as plist objects, leaving out other references.
+sub _plist_from_perl {
+	my( $value, @parents ) = @_;
 
-		my $bit  .= $value->write . "\n";
-		$bit =~ s/^/\t/gm;
+	return Mac::PropertyList::string->new( $value ) unless ref $value;
+	return unless ref $value eq ref [] or ref $value eq ref {};
 
-		$string .= $bit;
+	croak "Can't make a plist from data that contains itself"
+		if grep { $_ == $value } @parents;
+	push @parents, $value;
+
+	return Mac::PropertyList::array->new( [
+		map { _plist_from_perl( $_, @parents ) } @$value
+		] ) if ref $value eq ref [];
+
+	my %dict;
+	foreach my $key ( keys %$value ) {
+		my $object = _plist_from_perl( $value->{$key}, @parents );
+		$dict{$key} = $object if defined $object;
 		}
 
-	$string .= Mac::PropertyList::array->write_close . "\n" . XML_foot();
-
-	return Encode::encode( 'UTF-8', $string );
+	return Mac::PropertyList::dict->new( \%dict );
 	}
 
 =item create_from_string( STRING )
@@ -624,12 +620,10 @@ this C<croak>s.
 =cut
 
 sub create_from {
-	my $thingy  = shift;
-
 	return do {
-		if(      ref $thingy eq ref [] ) { &create_from_array  }
-		elsif(   ref $thingy eq ref {} ) { &create_from_hash   }
-		elsif( ! ref $thingy eq ref {} ) { &create_from_string }
+		if(      ref $_[0] eq ref [] ) { &create_from_array  }
+		elsif(   ref $_[0] eq ref {} ) { &create_from_hash   }
+		elsif( ! ref $_[0]           ) { &create_from_string }
 		else {
 			croak "Did not recognize argument! Must be a string, or reference to a hash or array";
 			}

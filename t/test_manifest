@@ -7,6 +7,7 @@ container.t
 string.t
 array.t
 dict.t
+create_from.t
 int64.t
 get_filehandle.t
 parse.t

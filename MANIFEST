@@ -186,6 +186,7 @@ t/bad_plist.t
 t/basic_types.t
 t/container.t
 t/corpus.t
+t/create_from.t
 t/decode_entities.t
 t/dict.t
 t/false_key.t
