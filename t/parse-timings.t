@@ -3,7 +3,7 @@ use strict;
 use warnings;
 
 use vars qw(@plists);
-BEGIN { @plists = grep { /\Aentities\./ } grep { ! /json/ } glob( 'plists/*.plist' ); }
+BEGIN { @plists = grep { ! /\bentities\./ } grep { ! /json/ } glob( 'plists/*.plist' ); }
 my $debug = $ENV{PLIST_DEBUG} || 0;
 
 use Test::More;

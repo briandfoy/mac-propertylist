@@ -78,6 +78,12 @@ an integer that doesn't fit in 64 signed bits, and they never make it
 negative. They get the right number up to 18446744073709551615, but a
 different one if it is larger than that or less than -9223372036854775808.
 
+Dates use the Gregorian calendar, even before there was one, as they do in
+Apple's B<plutil>. L<Time::Local>, at least through version 1.35, is a day
+late in January and February of the year 0, and this module corrects that.
+The years have to be from 0000 to 9999. Any other date is an error, although
+B<plutil> can write them.
+
 =head1 BUGS
 
 Objects other than strings (and null) are not uniqued by value,
@@ -415,7 +421,7 @@ sub _as_bplist_fragment {
 package Mac::PropertyList::date;
 
 use Scalar::Util ( 'looks_like_number' );
-use Time::Local  ( 'timegm' );
+use Time::Local  ( 'timegm_modern' );
 
 sub _as_bplist_fragment {
     my($value) = scalar $_[0]->value;
@@ -424,7 +430,11 @@ sub _as_bplist_fragment {
     if (looks_like_number($value)) {
         $posixval = $value;
     } elsif ($value =~ /\A(\d\d\d\d)-(\d\d)-(\d\d)T(\d\d)\:(\d\d)\:(\d\d(?:\.\d+)?)Z\z/) {
-        $posixval = timegm($6, $5, $4, $3, $2 - 1, $1);
+        # Time::Local is a day late in January and February of the year 0.
+        # The calendar is the same 400 years (146,097 days) later.
+        $posixval = $1 > 0
+            ? timegm_modern($6, $5, $4, $3, $2 - 1, $1)
+            : timegm_modern($6, $5, $4, $3, $2 - 1, 400) - 146097 * 86400;
     } else {
         die "Invalid plist date '$value'\n";
     }

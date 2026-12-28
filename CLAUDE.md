@@ -31,6 +31,19 @@ The minimum is 5.10 and the Linux workflow tests it. Old Encode and
 Math::BigInt behave differently there, so test changes to the readers on
 an old perl.
 
+Some date functions get early dates wrong, so don't simplify the code that
+avoids them:
+
+* Time::Local, at least through 1.35, is a day late in January and February
+  of the year 0. It uses `int` where it needs to round down when it counts
+  leap days. WriteBinary uses the year 400 instead, and WriteSwift does its
+  own arithmetic. As of December 2026, the Time-Local GitHub repo has no
+  issue for this.
+* `timegm` in Time::Local turns years before 1000 into later ones. Use
+  `timegm_modern`, which needs Time::Local 1.27.
+* `POSIX::strftime` gets dates before March of the year 0 wrong. ReadBinary
+  uses `sprintf` instead.
+
 ## Tests
 
 * `prove -l t` runs everything in `t/`. `make test` uses Test::Manifest,

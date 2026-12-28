@@ -87,7 +87,7 @@ my %WriteMakefile = (
 		'Math::BigInt'   => '0',
 		'MIME::Base64'   => '0',
 		'Scalar::Util'   => '1.11',
-		'Time::Local'    => '0',
+		'Time::Local'    => '1.27',
 		'XML::Entities'  => '0',
 		},
 

@@ -147,6 +147,14 @@ sub testrep {
 &testrep( date => '2001-01-01T00:00:00Z', "\x33\x00\x00\x00\x00\x00\x00\x00\x00");
 # and a few more dates for good measure
 &testrep( date => '2010-07-01T22:33:44Z', "\x33\x41\xB1\xDD\x4F\x48\x00\x00\x00");
+# years that Time::Local can take as short for later ones
+&testrep( date => '0000-01-01T00:00:00Z', "\x33\xC2\x2D\x67\x88\x89\x00\x00\x00");
+&testrep( date => '0000-02-29T00:00:00Z', "\x33\xC2\x2D\x66\xEC\xF8\x00\x00\x00");
+&testrep( date => '0001-01-01T00:00:00Z', "\x33\xC2\x2D\x63\xC3\x7F\x00\x00\x00");
+&testrep( date => '0099-12-31T23:59:59Z', "\x33\xC2\x2B\xEF\x56\x62\x02\x00\x00");
+&testrep( date => '0500-03-01T00:00:00Z', "\x33\xC2\x26\x0D\xFA\x1E\x00\x00\x00");
+&testrep( date => '0999-12-31T23:59:59Z', "\x33\xC2\x1D\x6B\x4A\xF0\x04\x00\x00");
+&testrep( date => '1000-01-01T00:00:00Z', "\x33\xC2\x1D\x6B\x4A\xF0\x00\x00\x00");
 &testrep( date => 987654321,              "\x33\x41\x61\xd4\x06\x20\x00\x00\x00");
 
 &testrep( data => '',        "\x40" );

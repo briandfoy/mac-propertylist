@@ -62,6 +62,7 @@ received a copy of this license with this distribution.
 =cut
 
 use File::Spec::Functions;
+use File::Temp qw(tempfile);
 
 my $class = 'Mac::PropertyList::ReadBinary';
 ( my $base_class = $class ) =~ s/(.+)::.*/$1/;
@@ -386,6 +387,52 @@ for my $index (0 .. $#want) {
 
 	ok( ! eval { $class->new( \ 'bplist00' ); 1 }, 'a plist without a trailer is refused' );
 	like( $@, qr/\AThe binary plist is too short/, '... and says why' );
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Test dates
+{
+	my $bplist = sub {
+		return 'bplist00' . "\x33" . pack( 'd>', $_[0] ) . "\x08"
+			. pack( 'x6 CC x4N x4N x4N', 1, 1, 1, 0, 17 );
+		};
+
+	# These are seconds since the start of 2001. The dates are the ones that
+	# plutil gives.
+	foreach my $row (
+		[ 0,            '2001-01-01T00:00:00Z'  ],
+		[ -0.5,         '2000-12-31T23:59:59Z'  ],
+		[ 252423993600, '10000-01-01T00:00:00Z' ],
+		[ -63113904000, '0001-01-01T00:00:00Z'  ],
+		[ -63140342400, '0000-03-01T00:00:00Z'  ],
+		[ -63140428800, '0000-02-29T00:00:00Z'  ],
+		[ -63145526400, '0000-01-01T00:00:00Z'  ],
+		[ -64000000000, '-028-12-03T06:13:20Z'  ],
+		) {
+		my( $seconds, $expect ) = @$row;
+		is( $class->new( \ $bplist->( $seconds ) )->plist->value, $expect, "reads the date $expect" );
+		}
+
+	local $SIG{__WARN__} = sub { }; # gmtime warns about these
+	my $infinity = 9**9**9;
+	foreach my $seconds ( 1e17, 1e19, -1e19, $infinity, -$infinity, $infinity - $infinity ) {
+		ok( ! eval { $class->new( \ $bplist->( $seconds ) ); 1 }, "a date of $seconds seconds is refused" );
+		like( $@, qr/\AInvalid date \[.+\] in the binary plist/, '... and says why' );
+		}
+}
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Read the bytes in a file as they are. Windows would change these. To see
+# that somewhere else, run this with the environment variable PERLIO=crlf.
+{
+	my $bytes = "a\r\nb\x1Ac";
+	my( $fh, $filename ) = tempfile( UNLINK => 1 );
+	binmode $fh;
+	print $fh 'bplist00', "\x46", $bytes, "\x08", pack( 'x6 CC x4N x4N x4N', 1, 1, 1, 0, 15 );
+	close $fh;
+
+	my $plist = eval { $class->new( $filename )->plist };
+	is( $plist && $plist->value, $bytes, 'line endings in data stay the same' );
 }
 
 done_testing();

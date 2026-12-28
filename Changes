@@ -20,7 +20,7 @@ Revision history for Perl module Mac::PropertyList
 	deep, like plutil
 	* WriteBinary dies if an integer doesn't fit in 128 signed bits. It
 	used to write a different number.
-	* Require Perl 5.10.1 and Encode 2.40
+	* Require Perl 5.10.1, Encode 2.40, and Time::Local 1.27
 
 	[New features]
 	* Read and write old-style ASCII plists with ReadASCII and WriteASCII
@@ -50,6 +50,16 @@ Revision history for Perl module Mac::PropertyList
 	* The XML writer no longer writes <ustring>, which isn't a plist element
 	* The XML writer no longer adds tabs to the lines of a multi-line string
 	* create_from now works. It used to fail for every argument.
+	* WriteBinary no longer changes the year of dates before the year 1000.
+	It used to write 0001-01-01 as 2001-01-01.
+	* ReadBinary no longer changes dates before March of the year 0
+	* ReadBinary no longer changes the bytes that look like line endings
+	when it opens a file on Windows
+	* A UID longer than four bytes no longer dies in integer and write if
+	nothing has loaded Math::BigInt
+	* Setting a UID from a Math::BigInt object works with the versions of
+	Math::BigInt that don't have to_hex, such as the one in Perl 5.24
+	* t/parse-timings.t tests plists again. It skipped all of them.
 	* Loading Mac::PropertyList no longer changes what encode_entities from
 	HTML::Entities does in the rest of the program
 	* The binary round trip test uses plutil only on macOS, because other

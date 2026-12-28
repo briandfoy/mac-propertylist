@@ -114,6 +114,21 @@ is( $string->write, "<dict>
 </dict>" );
 }
 
+# A UID longer than four bytes needs Math::BigInt
+{
+my $uid = "${class}::uid"->new( '0123456789abcdef' );
+is( eval { $uid->integer }, '81985529216486895', 'a long UID has the right integer' );
+is( eval { $uid->write }, "<dict>
+	<key>CF\$UID</key>
+	<integer>81985529216486895</integer>
+</dict>", '... and the right XML' );
+
+my $integer = $uid->integer;
+is( eval { "${class}::uid"->integer( $integer )->value }, '0123456789abcdef', 'makes a UID from a Math::BigInt object' );
+$uid = "${class}::uid"->new;
+is( eval { $uid->integer( $integer )->value }, '0123456789abcdef', '... and sets one' );
+}
+
 ########################################################################
 # Test the string bits
 {

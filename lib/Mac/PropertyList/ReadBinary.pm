@@ -54,6 +54,12 @@ It croaks if a value is inside more than 512 arrays and dictionaries. That
 maximum depth is hard-coded, and mirrors Apple's B<plutil>. A property list
 that contains itself always goes past it.
 
+Dates use the Gregorian calendar, even before there was one, and have a
+year 0 before the year 1. Apple's B<plutil> does the same.
+C<POSIX::strftime> gets dates before March of the year 0 wrong, so this
+module corrects that by formatting the dates itself. It croaks if a date is
+infinite or too far away for Perl's C<gmtime>.
+
 See L<Mac::PropertyList> for more details.
 
 =head2 Methods
@@ -114,7 +120,7 @@ sub _get_filehandle {
 	my $fh;
 
 	if( ! ref $self->_source ) { # filename
-		open $fh, "<", $self->_source
+		open $fh, "<:raw", $self->_source
 			or die "Could not open [@{[$self->_source]}]! $!";
 		}
 	elsif( ref $self->_source eq ref \ ''  ) { # scalar ref
@@ -318,10 +324,13 @@ my $type_readers = {
 
 		$self->{MLen} += 9;
 
-		my $adjusted_time = POSIX::strftime(
-			"%Y-%m-%dT%H:%M:%SZ",
-			gmtime( 978307200 + $values[0])
-			);
+		# Perl 5.10's gmtime makes a date from infinity
+		my @time = abs( $values[0] ) < 2**63 ? gmtime( 978307200 + $values[0] ) : ();
+		croak "Invalid date [$values[0]] in the binary plist" unless @time;
+
+		# POSIX::strftime gets dates before March of the year 0 wrong
+		my $adjusted_time = sprintf '%04d-%02d-%02dT%02d:%02d:%02dZ',
+			$time[5] + 1900, $time[4] + 1, @time[3,2,1,0];
 
 		return Mac::PropertyList::date->new( $adjusted_time );
 		},

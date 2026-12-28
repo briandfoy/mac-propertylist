@@ -1351,15 +1351,16 @@ sub integer {
 	my ( $self, $integer ) = @_;
 	if ( @_ < 2 ) {
 		my $value = $self->value();
-		return length( $value ) > LONGEST_HEX_REPRESENTABLE_AS_NATIVE ?
-			Math::BigInt->from_hex( $value ) :
-			hex $value;
+		return hex $value
+			if length( $value ) <= LONGEST_HEX_REPRESENTABLE_AS_NATIVE;
+		require Math::BigInt;
+		return Math::BigInt->from_hex( "0x$value" ); # old versions need 0x
 		}
 	else {
 		Carp::croak( 'uid->integer() argument must be unsigned' )
 			if $integer < 0;
 		my $value = ref $integer ?
-			$integer->to_hex() :
+			substr( $integer->as_hex(), 2 ) : # old versions have no to_hex
 			sprintf '%x', $integer;
 		if ( ref $self ) {
 			substr $value, 0, 0, '0'
