@@ -28,7 +28,7 @@ C<plutil -convert json> did with the same values.
 
 =head1 COPYRIGHT
 
-Copyright © 2026-2027, brian d foy, C<< <briandfoy@pobox.com> >>
+Copyright © 2026-2027, brian d foy
 
 =head1 LICENSE
 
